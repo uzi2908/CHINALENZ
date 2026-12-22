@@ -82,6 +82,14 @@ You need Ubuntu, 2 GB of memory (4 GB with the browser option), 20 GB of disk, a
 
 Check about 50 stories in the first week, and press **Not defence related** on any that do not belong.
 
+## How far back it collects
+
+On the **Runs** page, choose the past 7 days (the starting choice), since the last run, or 1 to 30 days. You can also set the most new articles taken from one website per run. Both apply from the next run and never delete saved articles.
+
+- "Since the last run" starts one day before each website was last read successfully, because sites often give a date without a time. A website that was down, or a computer that was offline, catches up by itself. The duplicate filter removes the overlap.
+- Articles without a date are skipped. Each run counts them, and those that were too old. When GDELT finds an article whose page will not open, its headline is kept with the day GDELT saw it.
+- When you choose a longer period, websites and RSSHub are searched again for links skipped as too old. GDELT is not, because its files are read only once. A full archive is not fetched, as most sites list only recent articles.
+
 ## Keywords
 
 700 pairs are in use: the 500 from your dictionary and 200 suggested ones. Another 294 suggested pairs are loaded but turned off. Each has a strength:
@@ -93,6 +101,8 @@ Check about 50 stories in the first week, and press **Not defence related** on a
 | Context only | Recorded, but never enough alone (place names, "exports", "press release") |
 
 A story is kept only if its headline or opening lines also mention China, Taiwan or Chinese forces. Each keyword can have phrases in which it does not count: 南海 (South China Sea) is ignored inside 中南海, the leadership compound.
+
+The Keywords page shows 50 at a time, with category tabs, a search, and A to Z links. To add many, open **Add many at once** and paste one per line as `english, chinese`. Tick keywords to turn on, turn off, move, re-weight or delete several together. There is no limit on how many you can have.
 
 ## Translation
 

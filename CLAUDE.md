@@ -24,7 +24,15 @@ The owner wants software that, every day, collects open-source news about China,
 | Python, FastAPI, PostgreSQL, Docker Compose | One codebase for local use and Railway |
 | Chinese is translated offline by OPUS-MT zh-en (the copy from the owner's ChinaLens 2.0), and always labelled "Machine translated" | The owner asked for a light, offline model that also runs on the deployed version. It needs no key |
 | Design: nautical chart. White, pale blue `--water`, navy ink, magenta only for warnings and "Machine translated" | Chosen with the owner, who does not want an AI-generated look. Avoid gradients, shadows, rounded cards, emoji, all-caps labels, strings of middle dots, and scripts or files from other sites |
+| Age limit chosen on the Runs page: past 7 days by default, or since the last run | The owner wants to control it from the dashboard. Stored in the `settings` table; `MAX_AGE_DAYS` is only the starting value |
+| No fixed limit on keywords | The owner wants to add many more than 700. If a limit is ever needed, make it a setting on the dashboard |
 | Sites that pass the check start by themselves | Starting each one by hand led to empty runs and confused the owner |
+
+### Decisions to review
+
+The owner wants to look at these again later.
+
+- **Articles without a date are skipped** (decided 22 December 2026). Reason: they could be years old. To review: compare the "Undated" column on the Runs page with "New". To undo: change `out_of_range` in `app/collect.py`, and run `DELETE FROM links WHERE outcome = 'undated'` so that skipped links are tried again. One exception: when GDELT finds a page that will not open, its headline is kept with the day GDELT saw it.
 
 The owner asked to discuss the approach before building. Agree on any change to these decisions with them first.
 
@@ -49,7 +57,7 @@ The owner asked to discuss the approach before building. Agree on any change to 
 | `app/web.py`, `app/templates/`, `app/static/` | The dashboard. `overview()` fills the table of stories per day; `filters()` is shared by the page, the table and the exports |
 | `app/start.py` | Dashboard and worker in one container, for Railway |
 | `seed/keywords.csv`, `seed/sources.json` | Starter keywords and sites |
-| `tests/test_core.py` | Tests |
+| `tests/` | Tests: `test_core.py`, `test_limits.py` (age limits, matching speed-up), `test_keywords.py` (Keywords page) |
 
 ### How matching works
 
@@ -90,11 +98,11 @@ python -m venv .venv
 docker rm -f osint-test-db
 ```
 
-Expected: 35 passed. The tests use that database by default and make no downloads.
+Expected: 58 passed. The tests use that database by default and make no downloads.
 
 ## What is proven
 
-- All 35 tests pass.
+- All 58 tests pass.
 - Two full live runs with the dashboard and worker started by `app/start.py`, on a cloud machine. The first took about 5.5 minutes and gave 52 stories, most of them on topic. The second saved no page twice.
 - Read directly: Global Times, China Daily, Foreign Ministry (English), Xinhua (English China page), USNI News (headlines only).
 - Read through RSSHub: Huanqiu Military and the People's Daily newspaper.

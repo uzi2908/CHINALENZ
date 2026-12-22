@@ -26,6 +26,16 @@ def one(sql, params=None):
     return rows[0] if rows else None
 
 
+
+def setting(key, default):
+    r = one("SELECT value FROM settings WHERE key = %s", (key,))
+    return r["value"] if r else str(default)
+
+
+def save_setting(key, value):
+    q("INSERT INTO settings (key, value) VALUES (%s, %s) ON CONFLICT (key) DO UPDATE SET value = excluded.value", (key, str(value)))
+
+
 def init():
     """Create tables, and load the starter keywords and sources into an empty database."""
     with pool.connection() as c, c.transaction():

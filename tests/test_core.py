@@ -33,6 +33,8 @@ def close_pool():
 def fresh(monkeypatch):
     monkeypatch.setattr(gdelt, "links", lambda m, c: ([], "20261222000000"))  # no downloads in tests
     if db.pool.closed:
+        # A closed pool cannot be opened again, so every test starts with a working one
+        db.pool = type(db.pool)(config.DATABASE_URL, min_size=1, max_size=8, open=False, kwargs=db.pool.kwargs)
         db.pool.open(wait=True)
     monkeypatch.setattr(db.pool, "close", lambda *_: None)  # the dashboard closes it, and it cannot be opened again
     db.q("DROP SCHEMA public CASCADE; CREATE SCHEMA public")
@@ -280,8 +282,6 @@ def test_passing_site_starts_by_itself(fresh, monkeypatch):
 
 
 def test_web(fresh):
-    db.pool.close()
-    db.pool = web.db.pool = type(db.pool)(config.DATABASE_URL, min_size=1, max_size=4, open=False, kwargs=db.pool.kwargs)
     with TestClient(web.app) as c:
         assert c.get("/", follow_redirects=False).headers["location"] == "/login"
         assert c.post("/runs", follow_redirects=False).headers["location"] == "/login"

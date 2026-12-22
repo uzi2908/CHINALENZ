@@ -15,8 +15,13 @@ COOKIE_SECURE = _bool("COOKIE_SECURE", True)
 
 TIMEZONE = ZoneInfo(os.getenv("TIMEZONE", "UTC"))
 RUN_AT = os.getenv("RUN_AT", "05:00")            # local time of the daily run
+# Starting values of the two limits on the Runs page. Once changed there, the dashboard's choice is used
 MAX_AGE_DAYS = int(os.getenv("MAX_AGE_DAYS", "7"))
 MAX_NEW_PER_SOURCE = int(os.getenv("MAX_NEW_PER_SOURCE", "80"))
+LAST_RUN = "last_run"
+AGE_CHOICES = {str(MAX_AGE_DAYS): f"The past {MAX_AGE_DAYS} days", LAST_RUN: "Since the last run", "1": "The past day",
+               **{str(d): f"The past {d} days" for d in (2, 3, 7, 14, 30)}}
+PER_SOURCE_CHOICES = sorted({25, 50, 80, 150, MAX_NEW_PER_SOURCE})
 GDELT_HOURS = int(os.getenv("GDELT_HOURS", "24"))          # how far back the first GDELT read goes; 0 = off
 GDELT_MAX_PAGES = int(os.getenv("GDELT_MAX_PAGES", "150"))  # pages opened per run from GDELT links
 RSSHUB_URL = os.getenv("RSSHUB_URL", "").strip().rstrip("/")  # your own RSSHub, empty when there is none

@@ -42,11 +42,14 @@ def clean_title(title):
         t = t[:m.start()]
     return t
 
+_RUNS = re.compile(r"[a-z0-9]+")
+
 
 class Matcher:
     def __init__(self, keywords):
         self.kw = {k["id"]: k for k in keywords}
         self.en, self.zh, self.ignore = [], [], {}
+        self.first, self.always = {}, []  # places in self.en by the first word of the term, and those tried on every text
         for k in keywords:
             if k["en"].strip():
                 words = re.escape(k["en"].strip()).replace(r"\ ", r"[\s\-]+")
@@ -54,6 +57,12 @@ class Matcher:
                 flags = 0 if re.fullmatch(r"[A-Z0-9\-]+", k["en"]) else re.I
                 plural = "" if re.search(r"[sS\d]$", k["en"]) else "s?"
                 self.en.append((k["id"], re.compile(rf"(?<![\w-]){words}{plural}(?![\w])", flags)))
+                runs = _RUNS.findall(k["en"].casefold())
+                if runs and not k.get("ignore"):  # cutting out an ignored phrase can uncover new words
+                    for word in (runs[0], runs[0] + "s") if len(runs) == 1 else runs[:1]:
+                        self.first.setdefault(word, []).append(len(self.en) - 1)
+                else:
+                    self.always.append(len(self.en) - 1)
             if k.get("ignore"):
                 self.ignore[k["id"]] = re.compile("|".join(re.escape(p.strip()) for p in k["ignore"].split("|") if p.strip()), re.I)
             if k["zh"].strip():
@@ -73,9 +82,12 @@ class Matcher:
     def find(self, text, lang):
         def hit(i, test):
             return test(self.ignore[i].sub(" ", text)) if i in self.ignore else test(text)
-        ids = [i for i, rx in self.en if hit(i, rx.search)]
+        # Only terms whose first word is in the text can match. This keeps thousands of keywords fast
+        near = {n for w in set(_RUNS.findall(text.casefold())) & self.first.keys() for n in self.first[w]}
+        ids = [i for i, rx in (self.en[n] for n in sorted(near.union(self.always))) if hit(i, rx.search)]
         if lang == "zh":
-            ids += [i for i, z in self.zh if i not in ids and hit(i, lambda t: z in t)]
+            seen = set(ids)
+            ids += [i for i, z in self.zh if i not in seen and z in text and hit(i, lambda t: z in t)]
         return ids
 
     def category(self, ids, title=""):

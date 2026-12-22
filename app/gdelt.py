@@ -23,6 +23,14 @@ MAX_HOURS = 72  # after a long stop, older files are skipped
 MILITARY = re.compile(r"(^|\.)(81\.cn|chinamil\.com\.cn|mod\.gov\.cn)$|^(mil|military)\.(gmw\.cn|people\.com\.cn|cnr\.cn|china\.com|"
                       r"news\.sina\.com\.cn|ifeng\.com|huanqiu\.com)$")
 _TITLE = re.compile(r"<PAGE_TITLE>(.*?)</PAGE_TITLE>")
+_PUBLISHED = re.compile(r"<PAGE_PRECISEPUBTIMESTAMP>(\d{8})")  # present when the page states its time
+
+
+def _day(m):
+    try:
+        return dt.datetime.strptime(m.group(1), "%Y%m%d").date() if m else None
+    except ValueError:
+        return None
 
 
 def stamps(cursor, now=None):
@@ -36,7 +44,7 @@ def stamps(cursor, now=None):
 
 
 def rows(file, stamp, translated):
-    """Yield (address, host, headline, language, date) from one zipped file."""
+    """Yield (address, host, headline, language, date or None) from one zipped file."""
     with zipfile.ZipFile(file) as z, z.open(z.namelist()[0]) as f:
         for raw in f:
             c = raw.decode("utf-8", "replace").split("\t")
@@ -50,7 +58,7 @@ def rows(file, stamp, translated):
             except (FetchError, ValueError):
                 continue
             yield url, re.sub(r"^https?://|[:/].*", "", url), html.unescape(t.group(1)).strip() if t else "", \
-                "zh" if translated else "en", extract.date_in_url(url) or dt.datetime.strptime(stamp, STAMP).date()
+                "zh" if translated else "en", extract.date_in_url(url) or _day(_PUBLISHED.search(c[26]))
 
 
 def links(matcher, cursor):
@@ -77,7 +85,8 @@ def links(matcher, cursor):
                             title = clean_title(title)
                             matched = bool(title) and matcher.match(title, "", lang)[1]
                             if matched or MILITARY.search(host):
-                                out.append({"url": url, "key": dedupe_key(url), "host": host, "title": title, "date": date, "matched": matched})
+                                out.append({"url": url, "key": dedupe_key(url), "host": host, "title": title, "date": date, "matched": matched,
+                                            "seen": dt.datetime.strptime(stamp, STAMP).date()})
                     return out
                 except (httpx.HTTPError, zipfile.BadZipFile) as e:
                     log.info("%s: %s", name, e)

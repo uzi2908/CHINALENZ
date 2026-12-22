@@ -14,18 +14,49 @@ from .sitecheck import _newest, ai_objection, list_items
 log = logging.getLogger("collect")
 
 
+def oldest_day(choice, last_ok=None):
+    """The first day to take articles from. last_ok is when this source was last read, for "since the last run"."""
+    today = dt.date.today()
+    if choice == config.LAST_RUN:
+        if last_ok:  # one day more, because sites often give a date without a time
+            return min(today, last_ok.astimezone().date()) - dt.timedelta(days=1)
+        choice = config.MAX_AGE_DAYS
+    return today - dt.timedelta(days=int(choice))
+
+
+def counts():
+    return {"links": 0, "new": 0, "duplicates": 0, "matched": 0, "old": 0, "undated": 0, "errors": 0}
+
+
 class Run:
     def __init__(self):
-        self.matcher, self.dups, self.lock = load_matcher(), Duplicates(), threading.Lock()
-        self.oldest = dt.date.today() - dt.timedelta(days=config.MAX_AGE_DAYS)
+        # Each source has its own first day, so one that could not be reached last time still catches up
+        age = db.setting("max_age", config.MAX_AGE_DAYS)
+        self.oldest = {s["id"]: oldest_day(age, s["last_ok_at"]) for s in db.q("SELECT id, last_ok_at FROM sources WHERE active")}
+        self.per_source = int(db.setting("max_per_source", config.MAX_NEW_PER_SOURCE))
+        # Look for duplicates at least as far back as articles are taken from
+        days = max(10, *((dt.date.today() - d).days + 3 for d in self.oldest.values()))
+        self.matcher, self.dups, self.lock = load_matcher(), Duplicates(days), threading.Lock()
 
-    def mark(self, key, outcome):
-        db.q("""INSERT INTO links (url, outcome) VALUES (%s, %s) ON CONFLICT (url) DO UPDATE
-                SET outcome = excluded.outcome, attempts = links.attempts + 1, last_try = now()""", (key, outcome))
+    def mark(self, key, outcome, published=None):
+        db.q("""INSERT INTO links (url, outcome, published) VALUES (%s, %s, %s) ON CONFLICT (url) DO UPDATE
+                SET outcome = excluded.outcome, published = excluded.published, last_try = now(),
+                    attempts = CASE WHEN excluded.outcome = 'old' THEN 0 ELSE links.attempts + 1 END""", (key, outcome, published))
+
+    def out_of_range(self, key, date, n, oldest):
+        """Leave out articles that are too old, and those without a date, which could be years old."""
+        if date and date >= oldest:
+            return False
+        why = "old" if date else "undated"
+        self.mark(key, why, date)
+        with self.lock:
+            n[why] += 1
+        return True
 
     def source(self, s):
         """Collect one source. Returns counts for the run report."""
-        n = {"links": 0, "new": 0, "duplicates": 0, "matched": 0, "errors": 0}
+        n, oldest = counts(), self.oldest[s["id"]]
+        n["since"] = str(oldest)
         f = Fetcher()
         try:
             items = list_items(f, s)
@@ -34,17 +65,17 @@ class Run:
                 raise FetchError("No article links were found; the site may have changed")
             keys = {dedupe_key(i["url"]): i for i in items}
             skip = {r["url"] for r in db.q("""SELECT url FROM links WHERE url = ANY(%s)
-                        AND (outcome IN ('saved', 'old', 'disallowed') OR attempts >= 3)""", (list(keys),))}
+                        AND (outcome IN ('saved', 'undated', 'disallowed') OR (outcome = 'old' AND published < %s)
+                             OR (outcome <> 'old' AND attempts >= 3))""", (list(keys), oldest))}
             fresh = _newest([{**i, "key": k} for k, i in keys.items() if k not in skip])
             tried = 0
             for i in fresh:
-                if i["date"] and i["date"] < self.oldest:
-                    self.mark(i["key"], "old")
+                if i["date"] and self.out_of_range(i["key"], i["date"], n, oldest):
                     continue
-                if tried >= config.MAX_NEW_PER_SOURCE:
+                if tried >= self.per_source:
                     break
                 tried += 1
-                self.item(f, s, i, n)
+                self.item(f, s, i, n, oldest)
             if tried and n["errors"] == tried:
                 raise FetchError("Every new article failed to open")
             db.q("UPDATE sources SET last_ok_at = now(), last_error = NULL, fail_count = 0 WHERE id = %s", (s["id"],))
@@ -59,7 +90,8 @@ class Run:
 
     def gdelt(self, index):
         """Read GDELT's new files, open the promising pages, and keep the headline when a page will not open."""
-        n = {"links": 0, "new": 0, "duplicates": 0, "matched": 0, "errors": 0}
+        n, oldest = counts(), self.oldest[index["id"]]
+        n["since"] = str(oldest)
         try:
             found, cursor = gdelt.links(self.matcher, index["cursor"])
             n["links"] = len(found)
@@ -67,14 +99,14 @@ class Run:
             sites = {}
             for s in known:  # a site already in the list keeps its own name, type and settings
                 sites.setdefault(extract.site_of(urlsplit(s["url"]).hostname), s)
-            skip = {r["url"] for r in db.q("SELECT url FROM links WHERE url = ANY(%s) AND outcome <> 'error'", ([i["key"] for i in found],))}
+            skip = {r["url"] for r in db.q("SELECT url FROM links WHERE url = ANY(%s) AND outcome <> 'error' "
+                                          "AND NOT (outcome = 'old' AND coalesce(published >= %s, true))", ([i["key"] for i in found], oldest))}
             by_host, opened = {}, 0
             for i in found:
                 s = sites.get(extract.site_of(i["host"]))
                 if i["key"] in skip or (s and s["paused"]):
                     continue
-                if i["date"] and i["date"] < self.oldest:
-                    self.mark(i["key"], "old")
+                if i["date"] and self.out_of_range(i["key"], i["date"], n, oldest):
                     continue
                 i["open"] = opened < config.GDELT_MAX_PAGES and not (s and s["headline_only"])
                 if not i["open"] and not i["matched"]:
@@ -83,7 +115,7 @@ class Run:
                 i["outlet"] = None if s else i["host"]
                 by_host.setdefault(i["host"], []).append((s or index, i))
             with ThreadPoolExecutor(6) as ex:
-                list(ex.map(lambda items: self.gdelt_host(items, n), by_host.values()))
+                list(ex.map(lambda items: self.gdelt_host(items, n, oldest), by_host.values()))
             db.q("UPDATE sources SET cursor = %s, last_ok_at = now(), last_error = NULL, fail_count = 0 WHERE id = %s", (cursor, index["id"]))
         except Exception as e:
             if not isinstance(e, FetchError):
@@ -92,7 +124,7 @@ class Run:
             db.q("UPDATE sources SET last_error = %s, fail_count = fail_count + 1 WHERE id = %s", (n["failed"], index["id"]))
         return n
 
-    def gdelt_host(self, items, n):
+    def gdelt_host(self, items, n, oldest):
         f, failures = Fetcher(), 0
         try:
             for s, i in items:
@@ -113,13 +145,16 @@ class Run:
                     if not i["matched"]:
                         self.mark(i["key"], "empty")
                         continue
-                    a = {"title": i["title"], "body": "", "date": i["date"]}
+                    # The page could not be read, so the day GDELT saw it is the best date there is
+                    a = {"title": i["title"], "body": "", "date": i["date"] or i.get("seen")}
                 a["title"], a["date"] = clean_title(a["title"] or i["title"]), a["date"] or i["date"]
                 if extract.junk(a["title"], a["body"]):
                     self.mark(i["key"], "empty")
                     continue
-                if not a["title"] or a["date"] < self.oldest:
-                    self.mark(i["key"], "old")
+                if not a["title"]:
+                    self.mark(i["key"], "empty")
+                    continue
+                if self.out_of_range(i["key"], a["date"], n, oldest):
                     continue
                 with self.lock:
                     is_dup, matched = self.save(s, i, a)
@@ -129,7 +164,7 @@ class Run:
         finally:
             f.close()
 
-    def item(self, f, s, i, n):
+    def item(self, f, s, i, n, oldest):
         if s["headline_only"]:
             a = {"title": i["title"], "body": "", "date": i["date"]}
         elif i.get("body"):  # RSSHub already supplies the text
@@ -147,8 +182,8 @@ class Run:
         a["date"] = a["date"] or i["date"]
         if not a["title"] or (not s["headline_only"] and len(a["body"]) < 60) or extract.junk(a["title"], a["body"]):
             return self.mark(i["key"], "empty")
-        if a["date"] and a["date"] < self.oldest:
-            return self.mark(i["key"], "old")
+        if self.out_of_range(i["key"], a["date"], n, oldest):
+            return
         with self.lock:
             is_dup, matched = self.save(s, i, a)
         n["new"] += 1
@@ -190,6 +225,7 @@ def run(run_id):
         sources = db.q("SELECT * FROM sources WHERE active AND method IS DISTINCT FROM 'gdelt' ORDER BY id")
         index = db.one("SELECT * FROM sources WHERE active AND method = 'gdelt'") if config.GDELT_HOURS else None
         r = Run()
+        db.q("UPDATE runs SET since = %s WHERE id = %s", (max(r.oldest.values(), default=None), run_id))
         with ThreadPoolExecutor(6) as ex:
             results = list(ex.map(r.source, sources))
         stats = {s["name"]: n for s, n in zip(sources, results)}

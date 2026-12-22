@@ -69,7 +69,7 @@ CREATE INDEX IF NOT EXISTS articles_hash ON articles (text_hash);
 CREATE INDEX IF NOT EXISTS articles_recent ON articles (fetched_at);
 CREATE TABLE IF NOT EXISTS links (        -- every link tried, so none is fetched twice
   url text PRIMARY KEY,
-  outcome text NOT NULL,                 -- saved | old | empty | error | disallowed
+  outcome text NOT NULL,                 -- saved | old | undated | empty | error | disallowed
   attempts int NOT NULL DEFAULT 1,
   last_try timestamptz NOT NULL DEFAULT now()
 );
@@ -100,3 +100,9 @@ ALTER TABLE articles ADD COLUMN IF NOT EXISTS translated_by text;
 ALTER TABLE articles ADD COLUMN IF NOT EXISTS translate_attempts int NOT NULL DEFAULT 0;
 ALTER TABLE articles ADD COLUMN IF NOT EXISTS translate_version int NOT NULL DEFAULT 1;
 ALTER TABLE articles ADD COLUMN IF NOT EXISTS link text;  -- the address as found. "url" always says https, which some sites do not have
+CREATE TABLE IF NOT EXISTS settings (    -- choices made on the dashboard
+  key text PRIMARY KEY,
+  value text NOT NULL
+);
+ALTER TABLE runs ADD COLUMN IF NOT EXISTS since date;  -- the run took articles from this day on
+ALTER TABLE links ADD COLUMN IF NOT EXISTS published date;  -- known for links skipped as too old, so a longer limit can try them again

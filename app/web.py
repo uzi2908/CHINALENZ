@@ -6,16 +6,19 @@ import hmac
 import io
 import json
 import pathlib
+import re
 import secrets
 import time
 from contextlib import asynccontextmanager
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import parse_qsl, urlencode, urlsplit
 
 import psycopg
-from fastapi import Depends, FastAPI, Form, HTTPException, Request, UploadFile
+from fastapi.exception_handlers import http_exception_handler
+from fastapi import Depends, FastAPI, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.sessions import SessionMiddleware
 
 from . import config, db, export as exporter, rsshub, translate
@@ -59,6 +62,13 @@ async def headers(request, call_next):
 
 class LoginNeeded(Exception):
     pass
+
+
+@app.exception_handler(StarletteHTTPException)
+async def http_error(request, e):
+    if request.url.path == "/keywords-many" and "exceeded maximum size" in str(e.detail):
+        return back(request, "/keywords", "That is too much text for one go, so nothing was added. Paste it in smaller parts.")
+    return await http_exception_handler(request, e)
 
 
 @app.exception_handler(LoginNeeded)
@@ -372,41 +382,215 @@ def change_source(sid: int, action: str = Form(...), request: Request = Depends(
 
 
 # ---- keywords ----
+PER_PAGE = 50
+STATES = {"on": "In use", "off": "Turned off", "all": "All"}
+
+
+def keyword_state(category="", text="", state="on", weight="", page=""):
+    """The filters and page, with anything unknown dropped."""
+    page = str(page)
+    return {"category": category if category in config.KEYWORD_CATEGORIES else "",
+            "text": " ".join(text.replace("\0", " ").split())[:120],
+            "state": state if state in STATES else "on",
+            "weight": weight if weight in map(str, config.STRENGTHS) else "",
+            "page": max(1, int(page)) if page.isascii() and page.isdecimal() and len(page) < 7 else 1}
+
+
+def keyword_query(k, **change):
+    """The state as a query string. A changed filter starts again at page 1."""
+    k = {**k, **({} if set(change) <= {"page", "edit", "tick"} else {"page": 1}), **change}
+    return urlencode({n: v for n, v in k.items() if v and (n, v) not in (("state", "on"), ("page", 1))})
+
+
+def keyword_back(request, back_to, message, kid=None, show=False):
+    """Return to the page and filters the form was sent from. The address is rebuilt from known parts only."""
+    given = dict(parse_qsl(back_to[:2000]))
+    k = keyword_state(**{n: given[n] for n in ("category", "text", "state", "weight", "page") if n in given})
+    if kid:  # an edited keyword may have moved to another page
+        place = next((i for i, r in enumerate(find_keywords(k)) if r["id"] == kid), None)
+        if place is None and show:  # the filters hide it, so leave them
+            k = keyword_state(state="all")
+            place = next((i for i, r in enumerate(find_keywords(k)) if r["id"] == kid), None)
+        if place is None:
+            kid = None
+        else:
+            k["page"] = place // PER_PAGE + 1
+    query = keyword_query(k)
+    return back(request, "/keywords" + ("?" + query if query else "") + (f"#k{kid}" if kid else "#list"), message)
+
+
+def letter_of(term):
+    c = term[:1].upper()
+    return c if "A" <= c <= "Z" else "0-9"
+
+
+HAN = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff]")
+HIDDEN = re.compile(r"[\x00-\x08\x0e-\x1f\u200b-\u200f\u2060\ufeff]")  # characters nobody can see, often copied along
+
+
+def clean_term(text):
+    return " ".join(HIDDEN.sub("", text).split())
+
+
+def find_keywords(k, any_category=False):
+    like = "%" + k["text"].replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+    rows = db.q("""SELECT * FROM keywords WHERE (en ILIKE %(like)s OR zh ILIKE %(like)s)
+                     AND (%(state)s = 'all' OR enabled = (%(state)s = 'on'))
+                     AND (%(weight)s = '' OR weight::text = %(weight)s)
+                     AND (%(category)s = '' OR category = %(category)s)""",
+                {**k, "like": like, "category": "" if any_category else k["category"]})
+    return sorted(rows, key=lambda r: (letter_of(r["en"]) != "0-9", r["en"].lower()))
+
+
+def page_numbers(page, pages):
+    """The first, last and nearby pages. None marks a gap."""
+    near = sorted({1, pages, *range(max(1, page - 2), min(pages, page + 2) + 1)})
+    out = []
+    for p in near:
+        if out and p - out[-1] == 2:
+            out.append(p - 1)
+        elif out and p - out[-1] > 2:
+            out.append(None)
+        out.append(p)
+    return out
+
+
 @app.get("/keywords", response_class=HTMLResponse)
-def keywords(request: Request = Depends(user), category: str = "", text: str = "", state: str = "on",
-             edit: int = 0):
-    like = "%" + text.strip() + "%"
-    rows = db.q("""SELECT * FROM keywords WHERE (%s = '' OR category = %s) AND (en ILIKE %s OR zh ILIKE %s)
-                   AND (%s OR enabled = %s) ORDER BY lower(en)""",
-                (category, category, like, like, state not in ("on", "off"), state == "on"))
+def keywords(request: Request = Depends(user), category: str = "", text: str = "", state: str = "on", weight: str = "",
+             page_no: str = Query("1", alias="page"), edit: str = "", tick: str = ""):
+    k = keyword_state(category, text, state, weight, page_no)
+    found = find_keywords(k, any_category=True)
+    counts = {c: 0 for c in config.KEYWORD_CATEGORIES}
+    for r in found:
+        counts[r["category"]] += 1
+    rows = [r for r in found if not k["category"] or r["category"] == k["category"]]
+    pages = max(1, -(-len(rows) // PER_PAGE))
+    k["page"] = min(k["page"], pages)
+    letters = {}
+    for i, r in enumerate(rows):
+        letters.setdefault(letter_of(r["en"]), (i // PER_PAGE + 1, r["id"]))
+    start = (k["page"] - 1) * PER_PAGE
+    editing = db.one("SELECT * FROM keywords WHERE id::text = %s", (edit.replace("\0", ""),)) if edit else None
     n = db.one("SELECT count(*) AS total, count(*) FILTER (WHERE enabled) AS on FROM keywords")
-    return page(request, "keywords.html", rows=rows, n=n, category=category, text=text, state=state,
-                editing=db.one("SELECT * FROM keywords WHERE id = %s", (edit,)), tab="keywords")
+    elsewhere = 0 if rows or k["state"] == "all" else len(find_keywords({**k, "state": "all"}))
+    return page(request, "keywords.html", elsewhere=elsewhere, rows=rows[start:start + PER_PAGE], start=start, found=len(rows), n=n, k=k, counts=counts,
+                everything=len(found), pages=pages, numbers=page_numbers(k["page"], pages), letters=letters, states=STATES,
+                link=lambda **change: "/keywords?" + keyword_query(k, **change) + ("" if "edit" in change else "#list"), here=keyword_query(k), tick=bool(tick),
+                editing=editing, tab="keywords")
 
 
 @app.post("/keywords")
 def save_keyword(id: int = Form(0), en: str = Form(""), zh: str = Form(""), category: str = Form(...),
-                 weight: int = Form(2), ignore: str = Form(""), request: Request = Depends(posted)):
-    en, zh = " ".join(en.split())[:120], zh.strip()[:60]
+                 weight: int = Form(2), ignore: str = Form(""), back_to: str = Form("", alias="back"), request: Request = Depends(posted)):
+    en, zh, ignore = clean_term(en)[:120], clean_term(zh)[:60], clean_term(ignore)[:500]
+    if HAN.search(en):
+        return keyword_back(request, back_to, "Nothing was saved: the English box holds Chinese text. Put it in the Chinese box.")
     if not en or category not in config.KEYWORD_CATEGORIES or weight not in config.STRENGTHS:
-        return back(request, "/keywords", "An English term and a category are needed.")
+        return keyword_back(request, back_to, "An English term and a category are needed.")
     try:
         if id:
-            db.q("UPDATE keywords SET en=%s, zh=%s, category=%s, weight=%s, ignore=%s WHERE id=%s", (en, zh, category, weight, ignore.strip()[:500], id))
+            if not db.q("UPDATE keywords SET en=%s, zh=%s, category=%s, weight=%s, ignore=%s WHERE id=%s RETURNING id", (en, zh, category, weight, ignore, id)):
+                return keyword_back(request, back_to, "Nothing was saved: that keyword has been deleted.")
         else:
-            db.q("INSERT INTO keywords (en, zh, category, weight, ignore) VALUES (%s,%s,%s,%s,%s)", (en, zh, category, weight, ignore.strip()[:500]))
+            db.q("INSERT INTO keywords (en, zh, category, weight, ignore) VALUES (%s,%s,%s,%s,%s)", (en, zh, category, weight, ignore))
     except psycopg.errors.UniqueViolation:
-        return back(request, "/keywords?" + urlencode({"text": en, "state": "all"}), "That keyword is already in the list.")
-    return back(request, "/keywords?" + urlencode({"text": en, "state": "all"}), "Saved. It applies from the next run.")
+        r = db.one("SELECT id, enabled FROM keywords WHERE lower(en) = lower(%s)", (en,))
+        return keyword_back(request, back_to, f'"{en}" is already in the list' + (", but turned off." if r and not r["enabled"] else "."),
+                            r and r["id"], show=True)
+    return keyword_back(request, back_to, f'{"Saved" if id else "Added"} "{en}". It applies from the next run.', id)
 
 
-@app.post("/keywords/{kid}")
-def toggle_keyword(kid: int, action: str = Form(...), request: Request = Depends(posted)):
-    if action == "toggle":
-        db.q("UPDATE keywords SET enabled = NOT enabled WHERE id = %s", (kid,))
-    elif action == "delete":
-        db.q("DELETE FROM keywords WHERE id = %s", (kid,))
-    return back(request, "/keywords", "Saved. It applies from the next run.")
+def read_keyword_lines(text):
+    """Pairs from pasted lines such as 'coast guard, 海警', and the lines that could not be read."""
+    quotes, stops = "\"“”„«»", "。．.；;，,"
+    pairs, bad = [], []
+    for line in HIDDEN.sub("", text).splitlines():
+        # Leave out the bullet or number of a copied list
+        line = re.sub(r"^(?:[-*•·●▪–—]\s+|[•·●▪]|\(?\d{1,4}[.)、]\s*(?=[^\d\s]))", "", line.strip())
+        if not line:
+            continue
+        if line.startswith('"') and line.count('"') % 2 == 0:  # copied from a CSV file
+            parts = next(csv.reader([line], skipinitialspace=True))
+        else:
+            parts = re.split(r"[,，;；\t]", line)
+        parts = [" ".join(p.split()).strip(quotes).strip() for p in parts]
+        while len(parts) > 1 and not parts[-1]:
+            parts.pop()  # a separator at the end of the line
+        en, zh = (parts + [""])[:2]
+        if HAN.search(en) and zh and not HAN.search(zh):
+            en, zh = zh, en
+        zh = zh.rstrip(stops)
+        if en.count(".") == 1:  # a full stop, not an abbreviation such as U.S.
+            en = en.rstrip(".")
+        if len(parts) > 2 or not en or HAN.search(en) or (zh and not HAN.search(zh)) or re.search(r"[/／、|]", zh) \
+                or not re.search(r"\w", en) or len(en) > 120 or len(zh) > 60:
+            if [p.lower() for p in parts] != ["english", "chinese"]:  # a heading is not a mistake
+                bad.append(line)
+        else:
+            pairs.append((en, zh))
+    return pairs, bad
+
+
+@app.post("/keywords-many")
+def add_many(lines: str = Form(""), category: str = Form(...), weight: int = Form(2), back_to: str = Form("", alias="back"),
+             request: Request = Depends(posted)):
+    if category not in config.KEYWORD_CATEGORIES or weight not in config.STRENGTHS:
+        raise HTTPException(400)
+    pairs, bad = read_keyword_lines(lines)
+    if not pairs and not bad:
+        return keyword_back(request, back_to, "Paste at least one keyword first.")
+    added = len(db.q("""INSERT INTO keywords (en, zh, category, weight, ignore)
+                        SELECT en, zh, %s, %s, '' FROM unnest(%s::text[], %s::text[]) AS t(en, zh)
+                        ON CONFLICT (lower(en)) DO NOTHING RETURNING id""",
+                     (category, weight, [p[0] for p in pairs], [p[1] for p in pairs]))) if pairs else 0
+    message = f"{added} added, {len(pairs) - added} already there, {len(bad)} not readable."
+    off = db.one("SELECT count(*) AS n FROM keywords WHERE NOT enabled AND lower(en) = ANY(%s)", ([p[0].lower() for p in pairs],))["n"]
+    if off:
+        message += f" {off} of those already there {'is' if off == 1 else 'are'} turned off."
+    if bad:  # kept short, because the message travels in a cookie
+        message += " Not readable: " + "; ".join(f'"{b[:40]}"' for b in bad[:3]) + (" and others." if len(bad) > 3 else ".")
+    return keyword_back(request, back_to, message + (" New keywords apply from the next run." if added else ""))
+
+
+@app.post("/keywords-change")
+def change_keywords(ids: list[int] = Form([]), todo: str = Form(""), toggle: int = Form(0), confirmed: str = Form(""),
+                    back_to: str = Form("", alias="back"), request: Request = Depends(posted)):
+    if toggle:
+        r = db.one("UPDATE keywords SET enabled = NOT enabled WHERE id = %s RETURNING en, enabled", (toggle,))
+        return keyword_back(request, back_to, f'"{r["en"]}" is turned {"on" if r["enabled"] else "off"}. It applies from the next run.'
+                            if r else "That keyword no longer exists.", r and toggle)
+    if not ids:
+        return keyword_back(request, back_to, "Tick at least one keyword first.")
+    what, _, value = todo.partition(":")
+    if what in ("on", "off") and not value:
+        rows = db.q("UPDATE keywords SET enabled = %s WHERE id = ANY(%s) RETURNING id", (what == "on", ids))
+        done = f"turned {what}"
+    elif what == "weight" and value in map(str, config.STRENGTHS):
+        rows = db.q("UPDATE keywords SET weight = %s WHERE id = ANY(%s) RETURNING id", (int(value), ids))
+        done = f"set to {config.STRENGTHS[int(value)].lower()}"
+    elif what == "category" and value in config.KEYWORD_CATEGORIES:
+        rows = db.q("UPDATE keywords SET category = %s WHERE id = ANY(%s) RETURNING id", (value, ids))
+        done = f"moved to {config.KEYWORD_CATEGORIES[value]}"
+    elif todo == "delete" and confirmed == "yes":
+        rows = db.q("DELETE FROM keywords WHERE id = ANY(%s) RETURNING id", (ids,))
+        done = "deleted"
+    elif todo == "delete":
+        rows = db.q("SELECT * FROM keywords WHERE id = ANY(%s) ORDER BY lower(en)", (ids,))
+        if not rows:
+            return keyword_back(request, back_to, "Those keywords no longer exist.")
+        k = keyword_state(**{n: v for n, v in parse_qsl(back_to[:2000]) if n in ("category", "text", "state", "weight", "page")})
+        return page(request, "keywords_delete.html", rows=rows, here=keyword_query(k), tab="keywords")
+    else:
+        return keyword_back(request, back_to, "Choose what to do with the ticked keywords.")
+    return keyword_back(request, back_to, f"{len(rows)} {'keyword' if len(rows) == 1 else 'keywords'} {done}. It applies from the next run.")
+
+
+FORMULA = tuple("=+-@'")
+
+
+def from_cell(text):
+    text = clean_term(text or "")
+    return text[1:] if text.startswith("'") and text[1:2] in FORMULA else text
 
 
 @app.get("/keywords.csv")
@@ -415,41 +599,61 @@ def export(request: Request = Depends(user)):
     w = csv.writer(out)
     w.writerow(["english", "chinese", "category", "weight", "enabled", "ignore"])
     for k in db.q("SELECT * FROM keywords ORDER BY category, lower(en)"):
-        # A leading ' stops spreadsheet programs from running a cell as a formula
-        cell = [("'" + v if v[:1] in "=+-@" else v) if v else "" for v in (k["en"], k["zh"], k["ignore"])]
+        # A leading ' stops spreadsheet programs from running a cell as a formula. The import takes it off again
+        cell = [("'" + v if v[:1] in FORMULA else v) if v else "" for v in (k["en"], k["zh"], k["ignore"])]
         w.writerow([*cell[:2], k["category"], k["weight"], str(k["enabled"]).lower(), cell[2]])
     return Response("\ufeff" + out.getvalue(), media_type="text/csv; charset=utf-8",
                     headers={"Content-Disposition": 'attachment; filename="keywords.csv"'})
 
 
 @app.post("/keywords-import")
-def import_csv(file: UploadFile, request: Request = Depends(posted)):
+def import_csv(file: UploadFile, back_to: str = Form("", alias="back"), request: Request = Depends(posted)):
     try:
-        rows = list(csv.DictReader(io.StringIO(file.file.read(2_000_000).decode("utf-8-sig"))))
+        data = file.file.read(2_000_001)
+        if len(data) > 2_000_000:
+            return keyword_back(request, back_to, "Nothing was imported: the file is over 2 MB. Split it into smaller files.")
+        rows = [{(h or "").strip().lower(): v for h, v in r.items() if h is not None}
+                for r in csv.DictReader(io.StringIO(data.decode("utf-8-sig").replace("\0", "")))]
     except (UnicodeDecodeError, csv.Error):
-        return back(request, "/keywords", "The file could not be read. Save it as CSV (UTF-8) and try again.")
+        return keyword_back(request, back_to, "The file could not be read. Save it as CSV (UTF-8) and try again.")
+    if rows and not {"english", "category"} <= rows[0].keys():
+        return keyword_back(request, back_to, "Nothing was imported: the first line must name the columns, with at least english and category.")
     done = bad = 0
+    names = {name.lower(): c for c, name in config.KEYWORD_CATEGORIES.items()}
     for r in rows:
-        en = " ".join((r.get("english") or "").split()).lstrip("'")[:120]
-        cat, weight = (r.get("category") or "").strip(), (r.get("weight") or "2").strip()
+        en, cat, weight = from_cell(r["english"])[:120], (r["category"] or "").strip().lower(), (r.get("weight") or "2").strip()
+        cat, ignore = names.get(cat, cat), None if r.get("ignore") is None else from_cell(r["ignore"])[:500]
         if not en or cat not in config.KEYWORD_CATEGORIES or weight not in ("0", "1", "2"):
             bad += 1
             continue
         db.q("""INSERT INTO keywords (en, zh, category, weight, enabled, ignore) VALUES (%s,%s,%s,%s,%s,coalesce(%s, ''))
                 ON CONFLICT (lower(en)) DO UPDATE SET zh = excluded.zh, category = excluded.category,
                 weight = excluded.weight, enabled = excluded.enabled, ignore = coalesce(%s, keywords.ignore)""",
-             (en, (r.get("chinese") or "").strip().lstrip("'")[:60], cat, int(weight),
-              (r.get("enabled") or "true").strip().lower() != "false", r.get("ignore"), r.get("ignore")))
+             (en, from_cell(r.get("chinese"))[:60], cat, int(weight),
+              (r.get("enabled") or "true").strip().lower() != "false", ignore, ignore))
         done += 1
-    return back(request, "/keywords", f"{done} keywords added or updated" + (f", {bad} rows skipped." if bad else "."))
+    return keyword_back(request, back_to, f"{done} keywords added or updated" + (f", {bad} rows skipped, because the English term is missing or the category or weight is not one of those in the export." if bad else "."))
 
 
 # ---- runs ----
 @app.get("/runs", response_class=HTMLResponse)
 def runs(request: Request = Depends(user)):
     rows = db.q("SELECT * FROM runs ORDER BY id DESC LIMIT 30")
-    return page(request, "runs.html", rows=rows, busy=any(r["state"] in ("queued", "running") for r in rows),
-                run_at=config.RUN_AT, tz=str(config.TIMEZONE), tab="runs")
+    age = db.setting("max_age", config.MAX_AGE_DAYS)
+    # Not called busy: that reloads the page every few seconds, which would undo a choice not saved yet
+    return page(request, "runs.html", rows=rows, running=any(r["state"] in ("queued", "running") for r in rows),
+                run_at=config.RUN_AT, tz=str(config.TIMEZONE), tab="runs",
+                age=age, ages={age: f"The past {age} days", **config.AGE_CHOICES},
+                per_source=db.setting("max_per_source", config.MAX_NEW_PER_SOURCE), per_sources=config.PER_SOURCE_CHOICES)
+
+
+@app.post("/runs/limits")
+def run_limits(age: str = Form(""), per_source: str = Form(""), request: Request = Depends(posted)):
+    if age not in config.AGE_CHOICES or per_source not in map(str, config.PER_SOURCE_CHOICES):
+        raise HTTPException(400, "Choose one of the listed limits.")
+    db.save_setting("max_age", age)
+    db.save_setting("max_per_source", per_source)
+    return back(request, "/runs", "Saved. The limits apply from the next run.")
 
 
 @app.post("/runs")

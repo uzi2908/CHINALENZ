@@ -1,0 +1,6 @@
+{% extends "base.html" %}{% block title %}Delete keywords{% endblock %}{% block main %}{% set one = rows|length == 1 %}
+<div class="read"><h1>Delete {{ rows|length }} {{ 'keyword' if one else 'keywords' }}?</h1>
+<p class="lede">This cannot be undone. To stop using {{ 'it' if one else 'them' }} for now, turn {{ 'it' if one else 'them' }} off instead. Stories already collected stay.</p>
+<ul>{% for r in rows %}<li>{{ r.en }}{% if r.zh %} <span lang="zh">{{ r.zh }}</span>{% endif %}</li>{% endfor %}</ul>
+<form class="row" method="post" action="/keywords-change"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="back" value="{{ here }}"><input type="hidden" name="todo" value="delete"><input type="hidden" name="confirmed" value="yes">{% for r in rows %}<input type="hidden" name="ids" value="{{ r.id }}">{% endfor %}
+<button class="main">Delete {{ rows|length }} {{ 'keyword' if one else 'keywords' }}</button><a class="button" href="/keywords{{ '?' + here if here }}#list">Keep {{ 'it' if one else 'them' }}</a></form></div>{% endblock %}
