@@ -1,0 +1,60 @@
+"""Settings, all read from environment variables (see .env.example)."""
+import os
+import pathlib
+from zoneinfo import ZoneInfo
+
+
+def _bool(name, default=False):
+    return os.getenv(name, str(default)).strip().lower() in ("1", "true", "yes", "on")
+
+
+DATABASE_URL = os.getenv("DATABASE_URL", "postgresql://osint:osint@localhost:5432/osint")
+DASHBOARD_PASSWORD = os.getenv("DASHBOARD_PASSWORD", "")
+SECRET_KEY = os.getenv("SECRET_KEY", "")
+COOKIE_SECURE = _bool("COOKIE_SECURE", True)
+
+TIMEZONE = ZoneInfo(os.getenv("TIMEZONE", "UTC"))
+RUN_AT = os.getenv("RUN_AT", "05:00")            # local time of the daily run
+MAX_AGE_DAYS = int(os.getenv("MAX_AGE_DAYS", "7"))
+MAX_NEW_PER_SOURCE = int(os.getenv("MAX_NEW_PER_SOURCE", "80"))
+GDELT_HOURS = int(os.getenv("GDELT_HOURS", "24"))          # how far back the first GDELT read goes; 0 = off
+GDELT_MAX_PAGES = int(os.getenv("GDELT_MAX_PAGES", "150"))  # pages opened per run from GDELT links
+RSSHUB_URL = os.getenv("RSSHUB_URL", "").strip().rstrip("/")  # your own RSSHub, empty when there is none
+REQUEST_DELAY = float(os.getenv("REQUEST_DELAY", "2"))
+BOT_NAME = "DefenceMonitorBot"
+CONTACT = os.getenv("CONTACT_URL", "").strip()   # optional, sent to every site visited
+USER_AGENT_TOKEN = BOT_NAME
+USER_AGENT = f"Mozilla/5.0 (compatible; {BOT_NAME}/1.0{'; +' + CONTACT if CONTACT else ''})"
+
+ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY", "").strip()
+MODEL = os.getenv("MODEL", "claude-haiku-5-5")
+MODEL_MODE = os.getenv("MODEL_MODE", "batch")    # batch (half price) or direct
+MAX_MODEL_CHARS = 24_000
+
+# Offline translation of Chinese text. The model is put in place when the Docker image is built (models/get.py)
+TRANSLATE = _bool("TRANSLATE", True)
+TRANSLATE_THREADS = int(os.getenv("TRANSLATE_THREADS", "2"))
+TRANSLATION_MODEL_DIR = os.getenv("TRANSLATION_MODEL_DIR", str(pathlib.Path(__file__).resolve().parent.parent / "models"))
+MAX_TRANSLATE_CHARS = 20_000
+
+CATEGORIES = {
+    "pla": "PLA forces",
+    "exercises": "Military exercises",
+    "diplomacy": "Defence diplomacy",
+    "weapons": "Weapons and technology",
+    "taiwan": "Taiwan Strait",
+    "scs": "South and East China Seas",
+    "border": "India and land borders",
+    "industry": "Defence industry and policy",
+}
+# Keywords may also be general context, which never makes an article a candidate by itself
+KEYWORD_CATEGORIES = {**CATEGORIES, "general": "General China context"}
+STRENGTHS = {2: "Strong", 1: "Supporting", 0: "Context only"}
+KINDS = {
+    "state_media": "State media",
+    "prc_government": "Chinese government",
+    "foreign_government": "Foreign government",
+    "think_tank": "Think tank",
+    "press": "Independent press",
+    "index": "Found through GDELT",
+}

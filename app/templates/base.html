@@ -1,0 +1,10 @@
+{% from "icons.html" import icon %}<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+{% if busy %}<meta http-equiv="refresh" content="6">{% endif %}
+<title>{% block title %}Report{% endblock %} - ChinaLens</title><link rel="stylesheet" href="/static/style.css?v={{ css_version }}"></head>
+<body{% block body %}{% endblock %}><a class="skip" href="#main">Skip to the content</a>
+<header class="bar"><div><a class="brand" href="/">ChinaLens</a>
+{% if tab %}<nav aria-label="Pages">{% for k, u, n in [('report','/','Report'),('sources','/sources','Sources'),('keywords','/keywords','Keywords'),('runs','/runs','Runs')] %}<a href="{{ u }}"{% if tab == k %} aria-current="page"{% endif %}>{{ n }}</a>{% endfor %}</nav>
+<form method="post" action="/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button>Sign out</button></form>{% endif %}</div></header>
+<main id="main">{% if flash %}<p class="flash" role="status">{{ flash }}</p>{% endif %}{% block main %}{% endblock %}</main>
+<footer>Made by Ujjwal with &lt;3</footer></body></html>

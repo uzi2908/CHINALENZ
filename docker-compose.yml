@@ -1,0 +1,75 @@
+x-app: &app
+  build:
+    context: .
+    args:
+      INSTALL_BROWSER: ${INSTALL_BROWSER:-false}
+  env_file: .env
+  environment:
+    DATABASE_URL: postgresql://osint:${DB_PASSWORD:?Set DB_PASSWORD in .env}@db:5432/osint
+    RSSHUB_URL: http://rsshub:1200
+  depends_on:
+    db: { condition: service_healthy }
+  restart: unless-stopped
+
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: osint
+      POSTGRES_DB: osint
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+    volumes: [db:/var/lib/postgresql/data]
+    healthcheck:
+      test: pg_isready -U osint
+      interval: 5s
+      retries: 20
+    restart: unless-stopped
+
+  web:
+    <<: *app
+    command: uvicorn app.web:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips *
+
+  worker:
+    <<: *app
+    command: python -m app.worker
+
+  # Turns some Chinese sites into feeds. Only the collector can reach it.
+  rsshub:
+    image: diygod/rsshub:2026-12-22
+    environment:
+      NODE_ENV: production
+      CACHE_TYPE: memory
+    restart: unless-stopped
+
+  # Serves the dashboard over https and renews the certificate by itself
+  caddy:
+    image: caddy:2
+    command: caddy reverse-proxy --from ${DOMAIN:?Set DOMAIN in .env} --to web:8000
+    ports: ["80:80", "443:443"]
+    volumes: [caddy:/data]
+    depends_on: [web]
+    restart: unless-stopped
+
+  # A database copy every day in ./backups, kept for 14 days
+  backup:
+    image: postgres:17
+    environment:
+      PGPASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+    volumes: [./backups:/backups]
+    entrypoint: ["bash", "-c"]
+    command:
+      - |
+        sleep 600  # let a new installation fill its tables first
+        while true; do
+          f=/backups/osint-$$(date +%F).dump
+          pg_dump -h db -U osint -Fc osint > $$f.part && mv $$f.part $$f
+          find /backups -name 'osint-*.dump' -mtime +14 -delete
+          sleep 86400
+        done
+    depends_on:
+      db: { condition: service_healthy }
+    restart: unless-stopped
+
+volumes:
+  db:
+  caddy:

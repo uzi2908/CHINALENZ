@@ -1,0 +1,22 @@
+[
+ {"name":"Global Times: Military","url":"https://www.globaltimes.cn/china/military/","kind":"state_media","lang":"en"},
+ {"name":"China Daily: China","url":"https://www.chinadaily.com.cn/china/","kind":"state_media","lang":"en"},
+ {"name":"China Military Online (Chinese)","url":"http://www.81.cn/","kind":"prc_government","lang":"zh"},
+ {"name":"China Military Online (English)","url":"http://eng.chinamil.com.cn/","kind":"prc_government","lang":"en"},
+ {"name":"Ministry of National Defense (Chinese)","url":"http://www.mod.gov.cn/","kind":"prc_government","lang":"zh"},
+ {"name":"Ministry of National Defense (English)","url":"http://eng.mod.gov.cn/","kind":"prc_government","lang":"en"},
+ {"name":"Ministry of Foreign Affairs (English)","url":"https://www.fmprc.gov.cn/eng/","kind":"prc_government","lang":"en"},
+ {"name":"Xinhua: Military (Chinese)","url":"https://www.news.cn/mil/","kind":"state_media","lang":"zh"},
+ {"name":"Xinhua: China (English)","url":"https://english.news.cn/china/index.htm","kind":"state_media","lang":"en"},
+ {"name":"People's Daily: Military (Chinese)","url":"http://military.people.com.cn/","kind":"state_media","lang":"zh"},
+ {"name":"CGTN: China","url":"https://www.cgtn.com/china","kind":"state_media","lang":"en"},
+ {"name":"USNI News","url":"https://news.usni.org/feed","kind":"press","lang":"en","headline_only":true},
+ {"name":"Taiwan Ministry of National Defense","url":"https://www.mnd.gov.tw/en/","kind":"foreign_government","lang":"en","check_status":"not_allowed","note":"robots.txt bars all crawlers except Google (read 22 December 2026). Ask the ministry for permission, or rely on press coverage of its reports."},
+ {"name":"China News Service (ECNS)","url":"http://www.ecns.cn/rss/rss.xml","kind":"state_media","lang":"en"},
+ {"name":"South China Morning Post: China's military","url":"https://www.scmp.com/rss/265639/feed","kind":"press","lang":"en","headline_only":true},
+ {"name":"PLA Daily (RSSHub)","url":"rsshub:/81/jfjb","kind":"prc_government","lang":"zh"},
+ {"name":"Huanqiu: Military (RSSHub)","url":"rsshub:/huanqiu/news/mil","kind":"state_media","lang":"zh"},
+ {"name":"Xinhua: Latest (RSSHub)","url":"rsshub:/news/xhsxw","kind":"state_media","lang":"zh"},
+ {"name":"People's Daily newspaper (RSSHub)","url":"rsshub:/people/paper","kind":"state_media","lang":"zh"},
+ {"name":"Foreign Ministry spokesperson (RSSHub)","url":"rsshub:/gov/mfa/wjdt/fyrbt","kind":"prc_government","lang":"zh"}
+]
