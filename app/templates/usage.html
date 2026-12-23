@@ -1,0 +1,33 @@
+<button type="button" class="usage-open" popovertarget="usage">Usage</button>
+<div id="usage" class="usage" popover role="dialog" aria-labelledby="usage-title">
+<div class="usage-head"><h2 id="usage-title">How to use ChinaLens</h2><button type="button" popovertarget="usage" popovertargetaction="hide">Close</button></div>
+<div class="usage-text" tabindex="0" role="region" aria-label="Instructions">
+<p><span class="mt still"></span> A red dot marks English text that was translated from Chinese by a computer, without human review. Names, ranks and figures can be wrong, so check the Chinese original before quoting it.</p>
+<details name="usage"{% if tab == 'report' %} open{% endif %}><summary>Read the report</summary><ol>
+<li>Open <a href="/">Report</a>. It shows the latest day, sorted into sections such as PLA forces and Taiwan Strait.</li>
+<li>In the blue table, choose a number to see the stories of one category on one day.</li>
+<li>Use the search and the filters to narrow the list, then press Apply. Clear all removes the filters.</li>
+<li>Choose a headline to read the story. The name of the source opens the original article.</li>
+<li>If a story is in the wrong place, open it, choose the right category and press Save category. "Not defence related" takes it out of the report.</li></ol></details>
+<details name="usage"><summary>Save or share stories</summary><ul>
+<li>Export PDF, beside a section, gives headlines, short extracts and links.</li>
+<li>Export Excel gives headlines and links in two columns.</li>
+<li>Export all, at the top, covers every section on the page. Your filters apply to all exports.</li>
+<li>Export PDF inside a story gives its full text, when it was saved. Chinese stories have the English and the original.</li></ul></details>
+<details name="usage"{% if tab == 'sources' %} open{% endif %}><summary>Add a website</summary><ol>
+<li>Open <a href="/sources">Sources</a> and paste the website's address. Its military or defence section works best.</li>
+<li>Choose its type and language, then press Add and check.</li>
+<li>If the site passes, collecting starts with the next run. If not, choose its name to see why.</li>
+<li>To stop a site, choose its name and press Pause collecting. Start collecting turns it on again.</li></ol></details>
+<details name="usage"{% if tab == 'keywords' %} open{% endif %}><summary>Manage keywords</summary><ol>
+<li>Open <a href="/keywords">Keywords</a>. Find one with the search or the category tabs. To see those turned off as well, set Show to All and press Apply.</li>
+<li>To add several, open "Add many at once" and put one on each line, such as: coast guard, <span lang="zh">海警</span>. Choose the category and strength for all of them, then press Add keywords.</li>
+<li>To change several, tick them, choose what to do and press Apply to ticked.</li>
+<li>One strong keyword is enough to keep a story that is about China. A supporting keyword counts only together with another one.</li></ol></details>
+<details name="usage"{% if tab == 'runs' %} open{% endif %}><summary>Collect news now</summary><ol>
+<li>News is collected every day by itself, as long as ChinaLens is running.</li>
+<li>To collect at once, open <a href="/runs">Runs</a> and press Run now. It usually takes several minutes, and the button says Running until it has finished.</li>
+<li>On the same page, choose how far back to collect, then press Save limits.</li>
+<li>Click the date of a run to see how many articles came from each website.</li></ol></details>
+<p class="muted">Translations are made inside ChinaLens and sent to no other service. Translation model: OPUS-MT zh-en by Helsinki-NLP, licence CC BY 4.0.</p>
+</div></div>

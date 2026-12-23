@@ -22,8 +22,8 @@ The owner wants software that, every day, collects open-source news about China,
 | Direct scraping, GDELT and RSSHub together | Scraping gives full text from chosen sites. GDELT finds links and still gives a headline when a site blocks us. RSSHub has ready-made readers for some Chinese sites. The owner asked for RSSHub to be included |
 | GDELT's raw 15-minute files, not its search service or BigQuery | The search service refused most requests in testing. BigQuery needs a billing account. The files are free and need no account |
 | Python, FastAPI, PostgreSQL, Docker Compose | One codebase for local use and Railway |
-| Chinese is translated offline by OPUS-MT zh-en (the copy from the owner's ChinaLens 2.0), and always labelled "Machine translated" | The owner asked for a light, offline model that also runs on the deployed version. It needs no key |
-| Design: nautical chart. White, pale blue `--water`, navy ink, magenta only for warnings and "Machine translated" | Chosen with the owner, who does not want an AI-generated look. Avoid gradients, shadows, rounded cards, emoji, all-caps labels, strings of middle dots, and scripts or files from other sites |
+| Chinese is translated offline by OPUS-MT zh-en (the copy from the owner's ChinaLens 2.0), and always marked with a red dot, on the dashboard and in PDF files | The owner asked for a light, offline model that also runs on the deployed version. It needs no key. The owner asked for the dot instead of the words on 23 December 2026; the Usage window explains it, and so does one line at the top of each PDF that holds a translation |
+| Design: nautical chart. White, pale blue `--water`, navy ink, magenta only for warnings, red only for the machine translation dot | Chosen with the owner, who does not want an AI-generated look. Avoid gradients, shadows, rounded cards, emoji, all-caps labels, strings of middle dots, and scripts or files from other sites |
 | Age limit chosen on the Runs page: past 7 days by default, or since the last run | The owner wants to control it from the dashboard. Stored in the `settings` table; `MAX_AGE_DAYS` is only the starting value |
 | No fixed limit on keywords | The owner wants to add many more than 700. If a limit is ever needed, make it a setting on the dashboard |
 | Sites that pass the check start by themselves | Starting each one by hand led to empty runs and confused the owner |
@@ -44,6 +44,7 @@ The owner asked to discuss the approach before building. Agree on any change to 
 | `app/schema.sql`, `app/db.py` | Tables, starter data, and upgrades of older databases (run at every start, safe to repeat) |
 | `app/fetch.py` | HTTP: robots.txt, delay per site, size limit, refusal of private addresses |
 | `app/extract.py` | Finds article links; extracts title, date and text |
+| `app/clean.py` | Takes menus, share buttons and lists of other stories out of the text. Raise `VERSION` after changing its rules: the next start then cleans the saved articles again and translates the changed ones |
 | `app/sitecheck.py` | Tests whether and how a site can be collected |
 | `app/gdelt.py` | Reads GDELT files and picks links. `sources.cursor` holds the last file read |
 | `app/rsshub.py` | Reads RSSHub routes, stored as `rsshub:/huanqiu/news/mil` |
@@ -55,9 +56,10 @@ The owner asked to discuss the approach before building. Agree on any change to 
 | `models/get.py` | Downloads the translation model (about 80 MB) and the PDF font (about 20 MB), checksums fixed. Runs in the Docker build |
 | `app/worker.py` | Background loops: daily run, site checks, sorting, translation |
 | `app/web.py`, `app/templates/`, `app/static/` | The dashboard. `overview()` fills the table of stories per day; `filters()` is shared by the page, the table and the exports |
+| `app/templates/usage.html` | The floating Usage window, a browser popover without scripts. Update it when a button or page changes |
 | `app/start.py` | Dashboard and worker in one container, for Railway |
 | `seed/keywords.csv`, `seed/sources.json` | Starter keywords and sites |
-| `tests/` | Tests: `test_core.py`, `test_limits.py` (age limits, matching speed-up), `test_keywords.py` (Keywords page) |
+| `tests/` | Tests: `test_core.py`, `test_limits.py` (age limits, matching speed-up), `test_keywords.py` (Keywords page), `test_usage.py` (Usage window, red dot), `test_clean.py` (website text) |
 
 ### How matching works
 
@@ -98,11 +100,11 @@ python -m venv .venv
 docker rm -f osint-test-db
 ```
 
-Expected: 58 passed. The tests use that database by default and make no downloads.
+Expected: 74 passed. The tests use that database by default and make no downloads.
 
 ## What is proven
 
-- All 58 tests pass.
+- All 74 tests pass.
 - Two full live runs with the dashboard and worker started by `app/start.py`, on a cloud machine. The first took about 5.5 minutes and gave 52 stories, most of them on topic. The second saved no page twice.
 - Read directly: Global Times, China Daily, Foreign Ministry (English), Xinhua (English China page), USNI News (headlines only).
 - Read through RSSHub: Huanqiu Military and the People's Daily newspaper.
@@ -120,6 +122,7 @@ Expected: 58 passed. The tests use that database by default and make no download
 
 ## Known problems
 
+- `app/clean.py` knows the words of the sites seen so far. A new site can still leave a few words of its menu.
 - PLA Daily pages from RSSHub often open as menu text only (`extract.junk`), so those articles are skipped.
 - `articles.url` is always https and only identifies the page. Show `articles.link`: several Chinese government sites do not work on https.
 - Machine translation is rough: idioms, slogans, unit names and personal names are often wrong. Add recurring terms to `GLOSSARY` in `app/translate.py`.

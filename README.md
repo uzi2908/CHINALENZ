@@ -82,6 +82,8 @@ You need Ubuntu, 2 GB of memory (4 GB with the browser option), 20 GB of disk, a
 
 Check about 50 stories in the first week, and press **Not defence related** on any that do not belong.
 
+The **Usage** button at the top of every page opens a small window that explains how to use ChinaLens.
+
 ## How far back it collects
 
 On the **Runs** page, choose the past 7 days (the starting choice), since the last run, or 1 to 30 days. You can also set the most new articles taken from one website per run. Both apply from the next run and never delete saved articles.
@@ -106,7 +108,7 @@ The Keywords page shows 50 at a time, with category tabs, a search, and A to Z l
 
 ## Translation
 
-Chinese headlines, articles and source samples are translated into English on your own machine, by the free model [OPUS-MT zh-en](https://huggingface.co/Helsinki-NLP/opus-mt-zh-en) by Helsinki-NLP (licence CC BY 4.0, converted to a compact form by Second-Dawn-Lab). Nothing is sent to an outside service. Every translation is labelled **Machine translated**, and the Chinese original stays beside it. Search finds words in both.
+Chinese headlines, articles and source samples are translated into English on your own machine, by the free model [OPUS-MT zh-en](https://huggingface.co/Helsinki-NLP/opus-mt-zh-en) by Helsinki-NLP (licence CC BY 4.0, converted to a compact form by Second-Dawn-Lab). Nothing is sent to an outside service. Every translation on the dashboard is marked with a **red dot**, and the Chinese original stays beside it. PDF files use the same dot, with a line at the top that says what it means. Search finds words in both.
 
 - The model adds about 80 MB to the Docker image and is downloaded once, during the first build. Later builds reuse it. If the download breaks, run the build again.
 - To download it before building, or to copy it to another machine, run `python models/get.py` (needs `httpx`) and keep the files in `models/`.
@@ -146,6 +148,7 @@ Backups are written to `backups/` on the same server. Copy them elsewhere now an
 - It follows robots.txt, waits between requests, and says it is a bot.
 - Sites that restrict AI crawlers are kept to headlines and links.
 - It does not get around logins, paywalls or blocks.
+- Website text such as menus, share buttons and lists of other stories is taken out of every article, also those saved earlier. When no real text is left, the headline and link are kept.
 - Pages that hold only menu text are not saved. Older ones are moved to **Filtered out**.
 
 ## Known limits

@@ -5,7 +5,7 @@ import pathlib
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 
-from . import config, extract
+from . import clean, config, extract
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 pool = ConnectionPool(config.DATABASE_URL, min_size=1, max_size=8, open=False,
@@ -85,6 +85,19 @@ def upgrade(c):
     c.execute("""UPDATE articles SET title_en = NULL, body_en = NULL, translate_attempts = 0, translate_version = 2
                  WHERE translate_version = 1 AND translated_by IS NOT NULL
                    AND (title || body) ~ '解放军报|解放軍報|中国军网|国防部网|中国国防报|人民日报|人民日報|新华社|新華社|新华网|环球时报|環球時報|中国日报|光明日报|参考消息|央视|中国新闻社|中新社'""")
+    # Website text such as menus is taken out of the articles already saved, and those are translated again
+    done = c.execute("SELECT value FROM settings WHERE key = 'clean_version'").fetchone()
+    saved = [] if done and int(done["value"]) >= clean.VERSION else c.execute("SELECT id, title, body FROM articles WHERE body <> ''").fetchall()
+    if saved:
+        for a in saved:
+            if extract.junk(a["title"], a["body"]):  # dealt with below
+                continue
+            body = clean.clean(a["body"], a["title"])
+            body = body if clean.enough(body) or len(a["body"]) < 60 else ""
+            if body != "\n".join(x for x in (" ".join(y.split()) for y in a["body"].split("\n")) if x):
+                c.execute("UPDATE articles SET body = %s, body_en = NULL, translate_attempts = 0 WHERE id = %s", (body, a["id"]))
+        c.execute("INSERT INTO settings (key, value) VALUES ('clean_version', %s) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+                  (str(clean.VERSION),))
     # Pages with only menu text leave the report. A story the user brings back keeps the mark, so it is not moved again
     for s in c.execute("""SELECT s.id, json_agg(json_build_array(a.title, a.body)) AS pages FROM stories s JOIN articles a ON a.story_id = s.id
                           WHERE s.status IN ('relevant', 'pending', 'needs_review') AND s.classified_by IS DISTINCT FROM 'page check'

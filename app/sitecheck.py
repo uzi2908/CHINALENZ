@@ -6,7 +6,7 @@ import re
 
 from lxml import etree
 
-from . import db, extract, gdelt, model, rsshub
+from . import clean, db, extract, gdelt, model, rsshub
 from .fetch import Disallowed, FetchError, Fetcher
 
 log = logging.getLogger("sitecheck")
@@ -79,6 +79,7 @@ def try_articles(f, items, source, browser=False):
         try:
             a = extract.article(f.get(it["url"], browser=browser), source)
             date = a["date"] or it["date"]
+            a["body"] = clean.clean(a["body"], a["title"], a["links"])
             s.update(title=a["title"][:200], date=str(date or ""), characters=len(a["body"]), excerpt=a["body"][:240],
                      ok=bool(a["title"] and date and len(a["body"]) >= 200))
         except FetchError as e:

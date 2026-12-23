@@ -129,7 +129,8 @@ def article(page, source=None):
         pass
     if date and date > dt.date.today() + dt.timedelta(days=1):
         date = None
-    return {"title": " ".join(title.split()), "body": body.strip(), "date": date}
+    return {"title": " ".join(title.split()), "body": body.strip(), "date": date,
+            "links": [a.text_content() for a in tree.iter("a")]}
 
 
 def language(text):

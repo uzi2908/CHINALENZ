@@ -6,7 +6,7 @@ import threading
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlsplit
 
-from . import config, db, extract, gdelt
+from . import clean, config, db, extract, gdelt
 from .fetch import Disallowed, FetchError, Fetcher, dedupe_key
 from .match import Duplicates, clean_title, load_matcher, numbers, signature, text_hash
 from .sitecheck import _newest, ai_objection, list_items
@@ -22,6 +22,12 @@ def oldest_day(choice, last_ok=None):
             return min(today, last_ok.astimezone().date()) - dt.timedelta(days=1)
         choice = config.MAX_AGE_DAYS
     return today - dt.timedelta(days=int(choice))
+
+
+def tidy(a):
+    """Take website text out of the article. When no real text is left, the headline and link are still kept."""
+    body = clean.clean(a["body"], a["title"], a.get("links", ()))
+    a["body"] = body if clean.enough(body) else ""
 
 
 def counts():
@@ -154,6 +160,7 @@ class Run:
                 if not a["title"]:
                     self.mark(i["key"], "empty")
                     continue
+                tidy(a)
                 if self.out_of_range(i["key"], a["date"], n, oldest):
                     continue
                 with self.lock:
@@ -182,6 +189,7 @@ class Run:
         a["date"] = a["date"] or i["date"]
         if not a["title"] or (not s["headline_only"] and len(a["body"]) < 60) or extract.junk(a["title"], a["body"]):
             return self.mark(i["key"], "empty")
+        tidy(a)
         if self.out_of_range(i["key"], a["date"], n, oldest):
             return
         with self.lock:

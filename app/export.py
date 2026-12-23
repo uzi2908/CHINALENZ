@@ -15,7 +15,7 @@ from openpyxl.styles import Font
 from . import config
 
 FONTS = {"": "NotoSansSC-Regular.ttf", "B": "NotoSansSC-Bold.ttf"}  # put in place by models/get.py
-INK, MUTE, LINK, WARN = (22, 50, 74), (76, 99, 116), (27, 92, 136), (163, 25, 91)  # as in style.css
+INK, MUTE, LINK, RED = (22, 50, 74), (76, 99, 116), (27, 92, 136), (211, 18, 31)  # as in style.css
 _one_at_a_time = threading.Lock()  # each PDF needs about 100 MB while it is made
 
 
@@ -68,15 +68,29 @@ class Pdf(FPDF):
         self.set_text_color(*MUTE)
         self.cell(0, 5, f"ChinaLens, page {self.page_no()}", align="R")
 
-    def line_of(self, text, size=10, style="", color=INK, link="", gap=1.5, chinese=False):
+    def line_of(self, text, size=10, style="", color=INK, link="", gap=1.5, chinese=False, dot=False):
+        """dot: a red dot after the text, which marks a machine translation as on the dashboard."""
         text = printable(text).strip()
         if not text:
             return
         self.set_font("Noto", style, size)
         self.set_text_color(*color)
-        self.multi_cell(0, size * 0.52, text, align="L", link=link, new_x="LMARGIN", new_y="NEXT",
-                        wrapmode="CHAR" if chinese else "WORD")
+        self.multi_cell(0, size * 0.52, text, align="L", link=link, new_x="END" if dot else "LMARGIN",
+                        new_y="LAST" if dot else "NEXT", wrapmode="CHAR" if chinese else "WORD")
+        if dot:
+            self.red_dot(self.get_x() + 1, size * 0.52)
+            self.ln(size * 0.52)
         self.ln(gap)
+
+    def red_dot(self, x, height):
+        self.set_fill_color(*RED)
+        self.ellipse(x, self.get_y() + height / 2 - 0.9, 1.8, 1.8, style="F")
+
+    def key(self):
+        """Say what the red dot means. A file is read away from the dashboard and its Usage window."""
+        self.red_dot(self.l_margin + 1, 9.5 * 0.52)
+        self.set_x(self.l_margin + 4)
+        self.line_of("Machine translated, without human review. Check the original before quoting it.", 9.5, color=MUTE)
 
     def address(self, url):
         self.line_of(url, 8.5, color=LINK, link=url, chinese=True)  # addresses may break anywhere
@@ -111,8 +125,8 @@ def report_pdf(title, subtitle, groups, cut):
         p.line_of(f"{subtitle}. {n} {'story' if n == 1 else 'stories'}. Exported {_now()}.", 9.5, color=MUTE)
         if cut:
             p.line_of("Only the first 400 stories are included. Choose a day or category to export the rest.", 9.5, color=MUTE)
-        if any(s["items"][0]["title_en"] and not s["title_en"] for _, g in groups for s in g):
-            p.line_of("Text marked \"Machine translated\" has had no human review. Check the original before quoting it.", 9.5, color=WARN)
+        if any((s["items"][0]["title_en"] and not s["title_en"]) or (s["items"][0]["excerpt_en"] and not s["summary_en"]) for _, g in groups for s in g):
+            p.key()
         for name, stories in groups:
             p.ln(3)
             if len(groups) > 1:
@@ -122,12 +136,13 @@ def report_pdf(title, subtitle, groups, cut):
                 if p.will_page_break(32):  # keep a headline together with its text
                     p.add_page()
                 p.rule()
-                p.line_of(headline(s, a), 11.5, "B", link=address(a))
+                p.line_of(headline(s, a), 11.5, "B", link=address(a), dot=bool(a["title_en"] and not s["title_en"]))
                 if a["title_en"] or s["title_en"] and a["lang"] == "zh":
-                    p.line_of(("" if s["title_en"] else "Machine translated from: ") + a["title"], 9.5, color=MUTE, chinese=True)
+                    p.line_of(a["title"], 9.5, color=MUTE, chinese=True)
                 text = s["summary_en"] or a["excerpt_en"] or a["excerpt"]
                 if text:
-                    p.line_of(text + ("" if s["summary_en"] else "…"), 10, chinese=not s["summary_en"] and not a["excerpt_en"] and a["lang"] == "zh")
+                    p.line_of(text + ("" if s["summary_en"] else "…"), 10, dot=bool(a["excerpt_en"] and not a["title_en"] and not s["summary_en"]),
+                              chinese=not s["summary_en"] and not a["excerpt_en"] and a["lang"] == "zh")
                 p.line_of(f"{config.KINDS.get(a['kind'], a['kind'])}, {a['source']}, {day(s['published_on'])}", 9, color=MUTE, gap=0.5)
                 p.address(address(a))
         return bytes(p.output())
@@ -137,10 +152,13 @@ def story_pdf(s, arts):
     with _one_at_a_time:
         a, translated = arts[0], bool(arts[0]["body_en"])
         p = Pdf(headline(s, a))
-        p.line_of(headline(s, a), 17, "B", gap=2)
+        dotted = bool(a["title_en"] and not s["title_en"])
+        p.line_of(headline(s, a), 17, "B", gap=2, dot=dotted)
         if headline(s, a) != a["title"]:
-            p.line_of(("" if s["title_en"] else "Machine translated from: ") + a["title"], 11, color=MUTE, chinese=True)
+            p.line_of(a["title"], 11, color=MUTE, chinese=True)
         p.line_of(f"{config.CATEGORIES.get(s['category'], 'No category')}, {day(s['published_on'])}. Exported {_now()}.", 9.5, color=MUTE)
+        if dotted or translated:
+            p.key()
         p.ln(2)
         p.line_of("Published by" if len(arts) == 1 else f"Reports on this story ({len(arts)})", 12.5, "B")
         for x in arts:
@@ -150,13 +168,12 @@ def story_pdf(s, arts):
             p.line_of("Summary", 12.5, "B")
             p.line_of(f"Written by AI ({s['classified_by']}). Check the original before quoting it.", 9.5, color=MUTE)
             p.paragraphs(s["summary_en"])
-        if a["lang"] == "zh" and a["body"]:
+        if a["body"] and (translated or a["lang"] == "zh"):
             p.ln(2)
-            p.line_of("English text", 12.5, "B")
+            p.line_of("English text", 12.5, "B", dot=translated)
             if translated:
-                cut = " Only the first part of this long article was translated." if len(a["body"]) > config.MAX_TRANSLATE_CHARS else ""
-                p.line_of(f"Machine translated from Chinese by {a['translated_by']}, without human review. Names, ranks and figures "
-                          f"can be wrong. Check the original before quoting it.{cut}", 9.5, color=WARN)
+                if len(a["body"]) > config.MAX_TRANSLATE_CHARS:
+                    p.line_of("Only the first part of this long article was translated.", 9.5, color=MUTE)
                 p.paragraphs(a["body_en"])
             else:
                 p.line_of("No English translation of this text was available when this file was made.", 10, color=MUTE)

@@ -1,18 +1,18 @@
-{% extends "base.html" %}{% from "icons.html" import icon %}{% block title %}Story{% endblock %}{% block main %}{% set a = arts[0] %}
+{% extends "base.html" %}{% from "icons.html" import icon, dot %}{% block title %}Story{% endblock %}{% block main %}{% set a = arts[0] %}
 <p class="crumb"><a href="/">Back to the report</a></p>
-<div class="head"><div class="titles"><h1>{{ s.title_en or a.title_en or a.title }}</h1>
+<div class="head"><div class="titles"><h1>{{ s.title_en or a.title_en or a.title }}{% if a.title_en and not s.title_en %}&#8288;{{ dot() }}{% endif %}</h1>
 {% if (s.title_en or a.title_en) and (s.title_en or a.title_en) != a.title %}<p class="orig" lang="{{ a.lang }}">{{ a.title }}</p>{% endif %}
-<p class="lede">{{ CATEGORIES.get(s.category, 'No category') }}, {{ s.published_on|day }}{% if a.title_en and not s.title_en %}. <span class="mt">Machine translated</span>{% endif %}</p></div>
+<p class="lede">{{ CATEGORIES.get(s.category, 'No category') }}, {{ s.published_on|day }}</p></div>
 {% if pdf_on %}<div class="actions"><a class="button" href="/story/{{ s.id }}/export.pdf">{{ icon('pdf') }}Export PDF</a></div>{% endif %}</div>
 <div class="article"><div>
 {% if s.summary_en %}<p class="summary">{{ s.summary_en }}</p><p class="muted">Summary{% if a.lang == 'zh' %} and translation{% endif %} written by AI ({{ s.classified_by }}). Check the original before quoting it.</p>{% endif %}
-{% if a.body_en %}<p class="note"><strong class="mt">Machine translated</strong> from Chinese by {{ a.translated_by }}, without human review. Names, ranks and figures can be wrong. Check the original before quoting it.{% if a.body|length > mt_limit %} Only the first part of this long article was translated.{% endif %}</p>
+{% if a.body_en %}{% if a.body|length > mt_limit %}<p class="note">Only the first part of this long article was translated.</p>{% endif %}
 {% elif mt_on and a.lang == 'zh' and a.body and a.translate_attempts < 3 %}<p class="note">The English translation of this text is being prepared.</p>{% endif %}
-{% if pairs %}<div class="pair"><h2>English text</h2><h2 class="second">Original text</h2>{% for en, zh in pairs %}<p>{{ en }}</p><p lang="zh">{{ zh }}</p>{% endfor %}</div>
-{% else %}{% if a.body_en %}<h2>English text</h2><div class="body">{% for p in a.body_en.split('\n') if p.strip() %}<p>{{ p }}</p>{% endfor %}</div>{% endif %}
+{% if pairs %}<div class="pair"><h2>English text&#8288;{{ dot() }}</h2><h2 class="second">Original text</h2>{% for en, zh in pairs %}<p>{{ en }}</p><p lang="zh">{{ zh }}</p>{% endfor %}</div>
+{% else %}{% if a.body_en %}<h2>English text&#8288;{{ dot() }}</h2><div class="body">{% for p in a.body_en.split('\n') if p.strip() %}<p>{{ p }}</p>{% endfor %}</div>{% endif %}
 {% if a.body %}<h2>Original text</h2><div class="body" lang="{{ a.lang }}">{% for p in a.body.split('\n') if p.strip() %}<p>{{ p }}</p>{% endfor %}</div>{% else %}<p class="note">Only the headline was saved for this story. Open the link to read the full text.</p>{% endif %}{% endif %}</div>
 <aside><section><h2>{{ 'Published by' if arts|length == 1 else 'Reports on this story (%d)'|format(arts|length) }}</h2>
-<ul class="outlets">{% for x in arts %}<li><a href="{{ x.link or x.url }}" rel="noopener noreferrer" target="_blank">{{ x.source }}&#8288;{{ icon('external') }}</a>{% if x.title != a.title %}<div>{{ x.title_en or x.title }}</div>{% if x.title_en %}<div class="muted" lang="zh">{{ x.title }}</div><div class="mt">Machine translated</div>{% endif %}{% endif %}<div class="muted">{{ KINDS.get(x.kind, x.kind) }}, {{ x.published_on|day }}</div></li>{% endfor %}</ul></section>
+<ul class="outlets">{% for x in arts %}<li><a href="{{ x.link or x.url }}" rel="noopener noreferrer" target="_blank">{{ x.source }}&#8288;{{ icon('external') }}</a>{% if x.title != a.title %}<div>{{ x.title_en or x.title }}{% if x.title_en %}&#8288;{{ dot() }}{% endif %}</div>{% if x.title_en %}<div class="muted" lang="zh">{{ x.title }}</div>{% endif %}{% endif %}<div class="muted">{{ KINDS.get(x.kind, x.kind) }}, {{ x.published_on|day }}</div></li>{% endfor %}</ul></section>
 <section><h2>Is this in the right place?</h2>
 <p class="muted">{{ s.reason or '' }}{% if kws %} Matched: {% for k in kws %}{{ k.en }}{% if a.lang == 'zh' and k.zh %} (<span lang="zh">{{ k.zh }}</span>){% endif %}{{ ', ' if not loop.last else '.' }}{% endfor %}{% endif %}</p>
 <form method="post" action="/story/{{ s.id }}"><input type="hidden" name="csrf" value="{{ csrf }}">
