@@ -1,0 +1,7 @@
+<section class="daily" aria-labelledby="daily"><h2 id="daily">{% if daily.count %}Summary of {{ daily.day|day }}{% else %}Summary{% endif %}</h2>
+{% if daily.missing %}<p class="muted">There is no summary for {{ daily.wanted|day }} yet.{% if daily.count %} This is the last one before it.{% endif %}</p>{% endif %}
+{% if daily.note %}<p class="muted" role="status">{{ daily.note }}</p>{% endif %}
+{% if daily.brief %}<p class="read">{{ daily.brief }}</p>{% endif %}
+{% if daily.count %}<details{% if not daily.brief %} open{% endif %}><summary>{{ 'The main point' if daily.count == 1 else 'All %d points by category'|format(daily.count) }}</summary>
+{% for name, points in daily.groups.items() %}<h3>{{ name }}</h3><ul>{% for p in points %}<li>{{ p }}</li>{% endfor %}</ul>{% endfor %}</details>{% endif %}
+{% if not daily.missing %}<p class="muted">Covers {{ daily.read }} of {{ daily.total }} {{ 'story' if daily.total == 1 else 'stories' }}.</p>{% endif %}</section>

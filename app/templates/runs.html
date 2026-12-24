@@ -1,5 +1,6 @@
 {% extends "base.html" %}{% block title %}Runs{% endblock %}{% block main %}<div class="head"><div><h1>Runs</h1><p class="lede">The collector runs every day at {{ run_at }} ({{ tz }}). Open a run to see what each source gave.</p></div>
 <form method="post" action="/runs"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="main"{% if running %} disabled{% endif %}>{{ 'Running' if running else 'Run now' }}</button></form></div>
+{% if groq_note %}<p class="note" role="status">{{ groq_note.text }}</p>{% endif %}
 {% if running %}<p class="note" role="status">A run is in progress. It usually takes several minutes. <a href="/runs">Refresh the page</a> to see whether it has finished.</p>{% endif %}
 <form class="panel row limits" method="post" action="/runs/limits"><input type="hidden" name="csrf" value="{{ csrf }}">
 <label>Collect articles from<select name="age">{% for k, n in ages.items() %}<option value="{{ k }}"{% if k == age %} selected{% endif %}>{{ n }}</option>{% endfor %}</select></label>

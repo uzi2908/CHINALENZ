@@ -1,0 +1,5 @@
+{% extends "base.html" %}{% block title %}Remove a category{% endblock %}{% block main %}{% macro count(n, one, many) %}{{ n }} {{ one if n == 1 else many }}{% endmacro %}
+<div class="read"><h1>Remove "{{ title }}"?</h1>
+<p class="lede">It holds {{ count(held.keywords if held else 0, 'keyword', 'keywords') }} and {{ count(held.stories if held else 0, 'story', 'stories') }}.{% if held and held.tags %} {{ count(held.tags, 'more story lists', 'more stories list') }} it as a second category.{% endif %} Nothing is deleted: everything moves to the category you choose. This cannot be undone.</p>
+<form class="panel row" method="post" action="/categories/{{ key }}/remove"><input type="hidden" name="csrf" value="{{ csrf }}"><label class="grow">Move everything to<select name="to" required><option value="">Choose</option>{% for k, n in others.items() %}<option value="{{ k }}">{{ n }}</option>{% endfor %}</select></label>
+<button class="main">Move and remove</button><a class="button" href="/categories">Keep it</a></form></div>{% endblock %}

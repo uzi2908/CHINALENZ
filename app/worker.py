@@ -6,7 +6,7 @@ import time
 
 import psycopg
 
-from . import collect, config, db, model, sitecheck, translate
+from . import collect, config, db, groq, model, sitecheck, summary, translate, weekly
 
 log = logging.getLogger("worker")
 
@@ -73,9 +73,26 @@ def translating():
         time.sleep(wait)
 
 
+def writing():
+    """The weekly report and the daily summary, one after the other, because they share Groq's limits."""
+    while True:
+        wait = 30
+        try:
+            if groq.enabled() and (weekly.step() or summary.step()):
+                continue
+        except groq.Unavailable as e:  # already explained on the dashboard
+            log.warning("Groq: %s", e.detail)
+            wait = min(max(e.seconds, 60), 900)
+        except Exception:
+            log.exception("summaries")
+            wait = 300
+        time.sleep(wait)
+
+
 def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
     logging.getLogger("httpx").setLevel(logging.WARNING)
+    logging.getLogger("fontTools").setLevel(logging.WARNING)  # many lines for each PDF
     db.pool.open(wait=True, timeout=60)
     db.init()
     # During an update the old and new versions overlap for a moment: only one may work at a time
@@ -87,9 +104,11 @@ def main():
     db.q("UPDATE sources SET check_status = 'unchecked' WHERE check_status = 'checking'")
     if not model.enabled():
         log.warning("No ANTHROPIC_API_KEY: stories are sorted by keywords only, without summaries")
+    if not groq.enabled():
+        log.warning("No GROQ_API_KEY: no daily summary and no weekly report")
     if not translate.available():
         log.warning("Translation is off, or its model is missing from %s: Chinese text is shown in Chinese", config.TRANSLATION_MODEL_DIR)
-    threads = [threading.Thread(target=t, daemon=True, name=t.__name__) for t in (collector, checker, classifier, translating)]
+    threads = [threading.Thread(target=t, daemon=True, name=t.__name__) for t in (collector, checker, classifier, translating, writing)]
     for t in threads:
         t.start()
     while all(t.is_alive() for t in threads):

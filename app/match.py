@@ -6,7 +6,7 @@ import re
 import numpy as np
 from datasketch import MinHash, MinHashLSH
 
-from . import db
+from . import config, db
 from .extract import language
 
 PERM, NEAR = 128, 0.7
@@ -95,7 +95,7 @@ class Matcher:
         low = title.lower()
         for i in ids:
             k = self.kw[i]
-            if k["category"] == "general" or not k["weight"]:
+            if k["category"] not in config.CATEGORIES or not k["weight"]:  # general context, or a category just removed
                 continue
             hit = k["en"].lower() in low or (k["zh"] and k["zh"] in title)
             score[k["category"]] = score.get(k["category"], 0) + k["weight"] * (4 if hit else 1)

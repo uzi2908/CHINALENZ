@@ -160,7 +160,7 @@ def test_limits_on_the_runs_page(fresh):
     form = {"age": "last_run", "per_source": "25"}
     with TestClient(web.app) as c:
         assert c.post("/runs/limits", data=form, follow_redirects=False).headers["location"] == "/login"
-        c.post("/login", data={"password": "test-password-1"})
+        c.post("/login", data={"username": "tester", "password": "test-password-1"})
         assert c.post("/runs/limits", data={**form, "csrf": "bad"}).status_code == 403
         page = c.get("/runs").text
         assert "Old source" in page and '<option value="7" selected>' in page and '<option value="80" selected>' in page

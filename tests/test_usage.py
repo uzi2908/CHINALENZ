@@ -11,13 +11,13 @@ from test_core import TODAY, close_pool, fresh  # noqa: F401  (fixtures)
 from app import db, export, web
 
 DOT = '<span class="mt" role="img" title="Machine translated"></span>'
-PAGES = ("/", "/sources", "/keywords", "/runs")
+PAGES = ("/", "/weekly", "/sources", "/keywords", "/categories", "/runs")
 
 
 @pytest.fixture()
 def site(fresh):  # noqa: F811
     with TestClient(web.app) as c:
-        c.post("/login", data={"password": "test-password-1"})
+        c.post("/login", data={"username": "tester", "password": "test-password-1"})
         yield c
 
 
@@ -39,7 +39,7 @@ def test_usage_window_is_on_every_page(site):
     sid = story("1", "PLA holds drill")
     for path, section in (("/", "Read the report"), (f"/story/{sid}", "Read the report"), ("/sources", "Add a website"),
                           (f"/sources/{db.one('SELECT id FROM sources LIMIT 1')['id']}", "Add a website"),
-                          ("/keywords", "Manage keywords"), ("/runs", "Collect news now")):
+                          ("/weekly", "Get the weekly report"), ("/keywords", "Manage keywords"), ("/categories", "Manage keywords"), ("/runs", "Collect news now")):
         page = site.get(path).text
         assert page.count('id="usage"') == 1 and page.count('popovertarget="usage"') == 2, path  # one opens, one closes
         assert re.findall(r'<details name="usage" open><summary>([^<]+)', page) == [section], path  # the help for this page is open
@@ -55,14 +55,22 @@ def test_usage_names_real_buttons(site):
     for link in re.findall(r'href="([^"]+)"', help_text):
         assert link in PAGES and site.get(link).status_code == 200
     sid = db.one("SELECT id FROM stories")["id"]
+    db.q("INSERT INTO weekly (start, finish, state, report, pdf) VALUES ('2026-12-14', '2026-12-20', 'done', %s, '%%PDF')",
+         (json.dumps({"brief": "A brief.", "developments": [{"text": "A drill."}], "connections": [], "finish": "2026-12-20"}),))
     db.q("UPDATE sources SET active = true, check_status = 'ready'")
     source = f"/sources/{db.one('SELECT id FROM sources LIMIT 1')['id']}"
     for path, words in (("/?text=PLA", ("Apply", "Clear all", "Export Excel", "Export all", "PLA forces", "Taiwan Strait")), (f"/story/{sid}", ("Not defence related", "Save category")),
                         ("/sources", ("Add and check",)), (source, ("Pause collecting",)),
-                        ("/keywords", ("Add many at once", "Add keywords", "Apply to ticked")), ("/runs", ("Run now", "Save limits"))):
+                        ("/keywords", ("Add or import", "Add many at once", "Context only", "Apply to ticked", "Categories")),
+                        ("/weekly", ("Generate now", "Download PDF")), ("/categories", ("Add category", "Rename", "Remove")), ("/runs", ("Run now", "Save limits"))):
         page = visible(re.sub(r'<div id="usage".*?</div></div>', "", site.get(path).text, flags=re.S))
         for w in words:
             assert w in help_text and w in page, (path, w)
+
+
+def test_usage_says_where_text_is_sent(site):
+    help_text = visible(re.search(r'<div id="usage".*?</div></div>', site.get("/").text, re.S).group(0))
+    assert "when a Groq key is set, the text of the articles is sent there" in help_text
 
 
 def test_red_dot_replaces_the_words(site):

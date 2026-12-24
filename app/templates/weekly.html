@@ -1,0 +1,14 @@
+{% extends "base.html" %}{% block title %}Weekly{% endblock %}{% block main %}<div class="head"><div><h1>Weekly</h1><p class="lede">A summary of each week, from Monday to Sunday, as a PDF. Last week's is made by itself every Monday after the daily run.</p></div></div>
+{% if not ai %}<p class="note">To turn the weekly report on, put a Groq key in <code>GROQ_API_KEY</code> in the settings and restart ChinaLens.</p>{% endif %}
+{% if not pdf_on %}<p class="note">No PDF can be made, because the PDF font is missing. Run models/get.py, or build the Docker image again.</p>{% endif %}
+<form class="panel row" method="post" action="/weekly"><input type="hidden" name="csrf" value="{{ csrf }}">
+<label>Week<select name="week">{% for s, f in choices %}<option value="{{ s }}"{% if loop.first %} selected{% endif %}>{{ 'This week so far: ' if loop.last else 'Last week: ' if loop.first }}{{ period(s, f) }}</option>{% endfor %}</select></label>
+<button class="main"{% if not ai %} disabled{% endif %}>Generate now</button>
+<p class="muted hint">This takes several minutes. Making a week again replaces its PDF only once the new one is ready.</p></form>
+{% if rows|selectattr('state', 'in', ['queued', 'writing', 'waiting'])|list and ai %}<p class="note" role="status">{% if waiting %}{{ waiting.text }}{% else %}A report is being made. <a href="/weekly">Refresh the page</a> to see whether it is ready.{% endif %}</p>{% endif %}
+{% if newest %}<section class="read"><h2>The week in brief</h2><p class="muted">Weekly summary: {{ period(newest.start, newest.shown) }}</p><p class="summary">{{ newest.report.brief }}</p></section>{% endif %}
+<h2>Reports</h2>
+{% for r in rows %}<div class="week"><div><h3>Weekly summary: {{ period(r.start, r.shown) }}</h3>
+<p class="muted">{% if r.state == 'queued' %}Waiting to start.{% elif r.state == 'writing' %}Being written.{% elif r.state == 'waiting' %}Waiting for Groq.{% elif r.state == 'failed' %}<span class="error">{{ 'A newer version' if r.report else 'This report' }} could not be made. You can try again with Generate now. {{ contact }}</span>{% elif r.empty %}No stories were saved in this week, so there is nothing to report.{% else %}Ready.{% endif %}
+{% if r.has_pdf and r.state != 'done' %}The earlier PDF is still here.{% elif r.state == 'done' and not r.empty and not r.has_pdf %}There is no PDF, because the PDF font was missing when the report was made.{% endif %}</p></div>
+{% if r.has_pdf %}<a class="button" href="/weekly/{{ r.start }}.pdf">Download PDF</a>{% endif %}</div>{% else %}<p class="empty">No report has been made yet.</p>{% endfor %}{% endblock %}

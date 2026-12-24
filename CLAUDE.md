@@ -1,6 +1,6 @@
 # ChinaLens
 
-Context for Claude Code. State as of 22 December 2026 (version 3). `README.md` has the full setup steps.
+Context for Claude Code. State as of 24 December 2026. `README.md` has the full setup steps.
 
 ## Goal
 
@@ -18,6 +18,14 @@ The owner wants software that, every day, collects open-source news about China,
 | Decision | Why |
 | --- | --- |
 | No Claude API or other paid AI for now | The owner said so. Everything must work with `ANTHROPIC_API_KEY` empty. An optional AI step exists in `app/model.py` and stays off without a key |
+| Groq writes the daily summary and the weekly report (agreed on 24 December 2026) | The owner asked for them, and accepted that article text goes to Groq, an outside service. Everything else still works with `GROQ_API_KEY` empty |
+| Summaries are specific and never force a connection | The owner wants plain English that is not vague. Points must cite their stories, and the connections section is left out when there are none |
+| No "AI-written" label on the summaries | The owner's wish |
+| Links to the sources of a summary appear only in the weekly PDF, behind the names of the outlets | The owner asked for this. The daily summary and the Weekly page show no links to articles |
+| Every message about Groq trouble ends with "Contact Ujjwal <3" and never shows a raw error | The owner's wish |
+| Sending the weekly PDF by WhatsApp or Telegram is on hold | The owner has not chosen between them. The PDF is saved in the `weekly` table, so either can be added later |
+| Categories are kept in the database and edited on the Categories page | The owner wants to add more. Removing one moves its keywords and stories to another; nothing is deleted |
+| One username and one password, sessions of 12 hours, attempts and sessions in the database | Only the owner uses it. A restart does not reset the lockout, and signing out ends the session at once |
 | Own computer first, Railway later | The owner asked for this order. Railway is easier for them than a rented server |
 | Direct scraping, GDELT and RSSHub together | Scraping gives full text from chosen sites. GDELT finds links and still gives a headline when a site blocks us. RSSHub has ready-made readers for some Chinese sites. The owner asked for RSSHub to be included |
 | GDELT's raw 15-minute files, not its search service or BigQuery | The search service refused most requests in testing. BigQuery needs a billing account. The files are free and need no account |
@@ -40,7 +48,9 @@ The owner asked to discuss the approach before building. Agree on any change to 
 
 | File | Purpose |
 | --- | --- |
-| `app/config.py` | Settings from environment variables, and the categories |
+| `app/config.py` | Settings from environment variables, and the starter categories. `db.load_categories()` replaces `config.CATEGORIES` and `config.KEYWORD_CATEGORIES`, so read them at the moment of use and never copy them at import |
+| `app/auth.py` | Signing in: settings check at start, sessions, failed attempts per address and per known browser |
+| `app/categories.py` | Adding, renaming and removing categories |
 | `app/schema.sql`, `app/db.py` | Tables, starter data, and upgrades of older databases (run at every start, safe to repeat) |
 | `app/fetch.py` | HTTP: robots.txt, delay per site, size limit, refusal of private addresses |
 | `app/extract.py` | Finds article links; extracts title, date and text |
@@ -52,14 +62,17 @@ The owner asked to discuss the approach before building. Agree on any change to 
 | `app/collect.py` | One run: direct sites and RSSHub first, then GDELT |
 | `app/model.py` | Sorts matched stories by keyword; optional AI step |
 | `app/translate.py` | Offline translation of shown Chinese stories and source samples, with a small glossary of defence terms. The original is always kept |
+| `app/groq.py` | The only file that calls Groq. Keeps to the limits per minute and per day, waits, and raises `BadReply` or `Unavailable`. Called by the worker from one thread |
+| `app/summary.py` | Daily summary: which stories to read first, batches, checks on the answers, and `for_page()` for the Report page |
+| `app/weekly.py` | Weekly report: queued on Monday or by hand, made in small saved steps, stored with its PDF |
 | `app/export.py` | PDF (`fpdf2`) and two-column Excel (`openpyxl`) exports. They use `selection()` in `app/web.py`, as the page does |
 | `models/get.py` | Downloads the translation model (about 80 MB) and the PDF font (about 20 MB), checksums fixed. Runs in the Docker build |
-| `app/worker.py` | Background loops: daily run, site checks, sorting, translation |
+| `app/worker.py` | Background loops: daily run, site checks, sorting, translation, and `writing()` for the weekly report and the daily summary |
 | `app/web.py`, `app/templates/`, `app/static/` | The dashboard. `overview()` fills the table of stories per day; `filters()` is shared by the page, the table and the exports |
 | `app/templates/usage.html` | The floating Usage window, a browser popover without scripts. Update it when a button or page changes |
 | `app/start.py` | Dashboard and worker in one container, for Railway |
 | `seed/keywords.csv`, `seed/sources.json` | Starter keywords and sites |
-| `tests/` | Tests: `test_core.py`, `test_limits.py` (age limits, matching speed-up), `test_keywords.py` (Keywords page), `test_usage.py` (Usage window, red dot), `test_clean.py` (website text) |
+| `tests/` | Tests: `test_core.py`, `test_limits.py` (age limits, matching speed-up), `test_keywords.py` (Keywords page), `test_usage.py` (Usage window, red dot), `test_clean.py` (website text), `test_auth.py` (sign-in), `test_categories.py`, `test_groq.py` (limits and errors, with a fake Groq), `test_summary.py`, `test_weekly.py` |
 
 ### How matching works
 
@@ -67,6 +80,15 @@ The owner asked to discuss the approach before building. Agree on any change to 
 - Strength 2 is strong, 1 is supporting, 0 is context only.
 - A story is kept when its headline and opening lines mention China, Taiwan or Chinese forces **and** score 2 or more. A score of 1 there is enough if the whole article scores 4 or more.
 - `keywords.ignore` lists phrases, split by `|`, in which a term does not count. Example: 南海 inside 中南海.
+
+### How the summaries work
+
+- A story belongs to the day it was first seen, as on the Report page. Nothing is written while a run, sorting or translation is going on; for the last two it waits 12 hours at most.
+- Order: today's stories, then those left from the past 7 days. Within each, the most strong keywords first, then the most supporting ones.
+- `summary_reads` holds which stories were read, so work resumes where it stopped. A batch that fails is tried again with fewer stories, and after three tries they are skipped.
+- A point is dropped when it cites no story from its batch, or a figure that is clearly not in them (`invented` in `app/summary.py`). Dates, years, small numbers and numbers written as words are not checked.
+- `groq_calls` counts tokens and requests over the past 24 hours. On Sunday and Monday the daily summary leaves `GROQ_WEEKLY_TOKENS` for the weekly report, until that report is made.
+- The weekly report is made from the daily points; a day without any gives its 12 strongest stories. A connection needs stories from more than one development, a named fact and a label.
 
 ### How duplicates are found
 
@@ -82,7 +104,7 @@ docker compose logs -f worker     # watch the collector
 docker compose down               # stop; data is kept
 ```
 
-- `.env` needs `DOMAIN=localhost` (no port number), `DB_PASSWORD`, `SECRET_KEY` (32+ characters) and `DASHBOARD_PASSWORD` (10+ characters). Never print, commit or share this file.
+- `.env` needs `DOMAIN=localhost` (no port number), `DB_PASSWORD`, `SECRET_KEY` (32+ characters), `DASHBOARD_USERNAME` and `DASHBOARD_PASSWORD` (14+ characters). `GROQ_API_KEY` is optional. Never print, commit or share this file.
 - **Never run `docker compose down -v`** unless the owner asks to erase the data.
 - The database volume is tied to the folder name. Renaming the folder starts an empty database.
 - After changing Python code or templates, run `docker compose up -d --build` again.
@@ -100,11 +122,11 @@ python -m venv .venv
 docker rm -f osint-test-db
 ```
 
-Expected: 74 passed. The tests use that database by default and make no downloads.
+Expected: 197 passed. The tests use that database by default and make no downloads.
 
 ## What is proven
 
-- All 74 tests pass.
+- All 197 tests pass.
 - Two full live runs with the dashboard and worker started by `app/start.py`, on a cloud machine. The first took about 5.5 minutes and gave 52 stories, most of them on topic. The second saved no page twice.
 - Read directly: Global Times, China Daily, Foreign Ministry (English), Xinhua (English China page), USNI News (headlines only).
 - Read through RSSHub: Huanqiu Military and the People's Daily newspaper.
@@ -115,6 +137,7 @@ Expected: 74 passed. The tests use that database by default and make no download
 
 - **China Military Online, the Defence Ministry and People's Daily Military.** They use plain http, which the test network could not open. Their "Blocked" status there says nothing about the owner's connection.
 - RSSHub's PLA Daily, Xinhua and Foreign Ministry routes, for the same reason.
+- **Groq on real news.** On 24 December 2026 one run with the owner's key and six invented stories gave a daily summary and a weekly PDF, and the account's limits (100 requests a day, 8,000 tokens a minute) matched `config.py`. A full day of real stories, and a week with real connections, have not been tried.
 - CGTN articles, China News Service (ECNS) and the South China Morning Post feed.
 - The `rsshub` service as started by Docker Compose. RSSHub was tested on its own. It stops at start on a machine without IPv6 support (`EAFNOSUPPORT` in its log).
 - Railway. The README steps come from Railway's documentation.
@@ -132,6 +155,9 @@ Expected: 74 passed. The tests use that database by default and make no download
 - Keywords are in simplified Chinese, so many Taiwanese headlines in traditional characters are missed.
 - Xinhua's Chinese military page builds its list with JavaScript, so it fails without the browser option.
 - When GDELT finds a page that will not open, its headline is saved and the page is not tried again.
+- With the default limits, about 200 stories a day fit in the daily summary (calculated, not measured), and fewer on Sundays and Mondays. The page says how many were read.
+- `GROQ_MODEL` must support strict structured outputs. For another model the Runs page says so, as far as Groq's refusal can be recognised by its words.
+- The checks on summaries catch invented figures and unknown stories, not a wrong statement in words. Whether a "shared fact" is true is not checked either.
 
 ## Rules for collecting
 
@@ -141,9 +167,10 @@ Expected: 74 passed. The tests use that database by default and make no download
 
 ## Next steps
 
-1. Look at the Sources page after the first run, and fix the PLA and Defence Ministry sites that do not open.
-2. Review about 50 stories, then adjust keyword strengths and `ignore` phrases.
-3. Deploy to Railway with the README steps, RSSHub as a second service.
+1. Set a Groq key, compare the `GROQ_*` limits with console.groq.com/settings/limits, and read the first daily summary and weekly report against their articles.
+2. Look at the Sources page after the first run, and fix the PLA and Defence Ministry sites that do not open.
+3. Review about 50 stories, then adjust keyword strengths and `ignore` phrases.
+4. Deploy to Railway with the README steps, RSSHub as a second service.
 
 Ideas, not agreed yet:
 

@@ -9,6 +9,7 @@ def _bool(name, default=False):
 
 
 DATABASE_URL = os.getenv("DATABASE_URL", "postgresql://osint:osint@localhost:5432/osint")
+DASHBOARD_USERNAME = os.getenv("DASHBOARD_USERNAME", "").strip()
 DASHBOARD_PASSWORD = os.getenv("DASHBOARD_PASSWORD", "")
 SECRET_KEY = os.getenv("SECRET_KEY", "")
 COOKIE_SECURE = _bool("COOKIE_SECURE", True)
@@ -36,13 +37,26 @@ MODEL = os.getenv("MODEL", "claude-haiku-5-5")
 MODEL_MODE = os.getenv("MODEL_MODE", "batch")    # batch (half price) or direct
 MAX_MODEL_CHARS = 24_000
 
+# Daily and weekly summaries, written by Groq. Off without a key. The limits are those of your Groq account:
+# see console.groq.com/settings/limits
+GROQ_API_KEY = os.getenv("GROQ_API_KEY", "").strip()
+GROQ_MODEL = os.getenv("GROQ_MODEL", "").strip() or "openai/gpt-oss-120b"
+GROQ_RPM = int(os.getenv("GROQ_RPM", "10"))              # requests per minute
+GROQ_RPD = int(os.getenv("GROQ_RPD", "100"))             # requests per day
+GROQ_TPM = int(os.getenv("GROQ_TPM", "8000"))            # tokens per minute
+GROQ_TPD = int(os.getenv("GROQ_TPD", "200000"))          # tokens per day
+GROQ_WEEKLY_TOKENS = int(os.getenv("GROQ_WEEKLY_TOKENS", "40000"))  # kept free for the weekly report on Sundays and Mondays
+GROQ_WEEKLY_REQUESTS = int(os.getenv("GROQ_WEEKLY_REQUESTS", "12"))
+
 # Offline translation of Chinese text. The model is put in place when the Docker image is built (models/get.py)
 TRANSLATE = _bool("TRANSLATE", True)
 TRANSLATE_THREADS = int(os.getenv("TRANSLATE_THREADS", "2"))
 TRANSLATION_MODEL_DIR = os.getenv("TRANSLATION_MODEL_DIR", str(pathlib.Path(__file__).resolve().parent.parent / "models"))
 MAX_TRANSLATE_CHARS = 20_000
 
-CATEGORIES = {
+# The categories of a new database. After that the "categories" table counts, and db.load_categories() replaces the two
+# dicts below with new ones. So read config.CATEGORIES at the moment of use and never copy it at import
+STARTER_CATEGORIES = {
     "pla": "PLA forces",
     "exercises": "Military exercises",
     "diplomacy": "Defence diplomacy",
@@ -52,8 +66,10 @@ CATEGORIES = {
     "border": "India and land borders",
     "industry": "Defence industry and policy",
 }
+CATEGORIES = dict(STARTER_CATEGORIES)
 # Keywords may also be general context, which never makes an article a candidate by itself
-KEYWORD_CATEGORIES = {**CATEGORIES, "general": "General China context"}
+GENERAL = {"general": "General China context"}
+KEYWORD_CATEGORIES = {**CATEGORIES, **GENERAL}
 STRENGTHS = {2: "Strong", 1: "Supporting", 0: "Context only"}
 KINDS = {
     "state_media": "State media",

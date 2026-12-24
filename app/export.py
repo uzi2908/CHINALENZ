@@ -33,6 +33,9 @@ def _letters():
         return frozenset(f.getBestCmap())
 
 
+PLAIN = str.maketrans("ŁłĐđØøıĦħŦŧ", "LlDdOoiHhTt")  # letters that cannot be taken apart into a letter and an accent
+
+
 def printable(text):
     """Replace characters the font does not have: ő becomes o, and emoji are left out."""
     out = []
@@ -42,7 +45,7 @@ def printable(text):
         elif c.isspace():
             out.append(" ")
         else:
-            out += [d for d in unicodedata.normalize("NFKD", c) if ord(d) in _letters() and not unicodedata.combining(d)]
+            out += [d for d in unicodedata.normalize("NFKD", c.translate(PLAIN)) if ord(d) in _letters() and not unicodedata.combining(d)]
     return "".join(out)
 
 
@@ -184,6 +187,78 @@ def story_pdf(s, arts):
         else:
             p.line_of("Only the headline was saved for this story. Open the link above for the full text.", 10, color=MUTE)
         return bytes(p.output())
+
+
+def period(start, finish):
+    return f"from {day(start)} to {day(finish)}"
+
+
+def _with_links(p, text, links, size=10.5):
+    """Text followed by the names of its sources, which are links to the original articles. The addresses are never shown."""
+    p.set_font("Noto", "", size)
+    p.set_text_color(*INK)
+    p.write(size * 0.52, printable(text).strip())
+    for i, (name, url) in enumerate(links):
+        p.set_font("Noto", "", size)
+        p.set_text_color(*INK)
+        p.write(size * 0.52, ", " if i else " ")
+        p.set_font("Noto", "U", size)
+        p.set_text_color(*LINK)
+        name = printable(name).strip() or "Source"
+        if p.get_x() + p.get_string_width(name.split()[0]) + 1 > p.w - p.r_margin:
+            p.ln(size * 0.52)  # otherwise write() splits the first word at the end of a line
+        p.write(size * 0.52, name, link=url)
+    p.set_font("Noto", "", size)
+    p.ln(size * 0.52)
+
+
+def _height(p, x):
+    """Room for one entry, so that it stays in one piece."""
+    p.set_font("Noto", "", 10.5)
+    words = printable(x["text"] + " " + ", ".join(n for n, _ in x["sources"]))
+    lines = p.multi_cell(0, 5.5, words, dry_run=True, output="LINES")
+    return min(80, 8 + 5.5 * len(lines))
+
+
+def weekly_pdf(start, finish, brief, groups, connections):
+    """groups: (category name, developments with date, text and sources). Empty parts are left out by the caller or here."""
+    with _one_at_a_time:
+        p = Pdf(f"Weekly summary: {period(start, finish)}")
+        p.line_of(p.name, 15, "B", gap=4)
+        if brief:
+            p.line_of("The week in brief", 13.5, "B", gap=1.5)
+            p.paragraphs(brief)
+        if groups:
+            _section(p, "Main developments", 13.5, 26 + _height(p, groups[0][1][0]))
+        for name, found in groups:
+            _section(p, name, 11.5, 10 + _height(p, found[0]))
+            p.rule()
+            for x in found:
+                if p.will_page_break(_height(p, x)):
+                    p.add_page()
+                p.line_of(day(x["date"]), 9, color=MUTE, gap=0.4)
+                _with_links(p, x["text"], x["sources"])
+                p.ln(3)
+        if connections:
+            _section(p, "Possible connections", 13.5, 20 + _height(p, connections[0]))
+            p.rule()
+            for x in connections:
+                if p.will_page_break(_height(p, x) + 8):
+                    p.add_page()
+                p.line_of(x["label"].capitalize(), 10, "B", gap=0.4)
+                _with_links(p, x["text"], x["sources"])
+                p.ln(0.8)
+                p.line_of(f"Shared fact: {x['shared_fact']}", 9.5, color=MUTE, gap=3.5)
+        return bytes(p.output())
+
+
+def _section(p, name, size, needed):
+    """A heading, on the next page if its first entry does not fit below it."""
+    if p.will_page_break(needed):
+        p.add_page()
+    else:
+        p.ln(3)
+    p.line_of(name, size, "B", gap=1.2)
 
 
 def report_xlsx(stories):

@@ -8,7 +8,7 @@ import types
 import pytest
 
 os.environ.setdefault("DATABASE_URL", "postgresql://osint@localhost:5544/osint_test")
-os.environ.update(DASHBOARD_PASSWORD="test-password-1", SECRET_KEY="x" * 40, COOKIE_SECURE="false", REQUEST_DELAY="0", ANTHROPIC_API_KEY="")
+os.environ.update(DASHBOARD_USERNAME="tester", DASHBOARD_PASSWORD="test-password-1", SECRET_KEY="x" * 40, COOKIE_SECURE="false", REQUEST_DELAY="0", ANTHROPIC_API_KEY="")
 
 from fastapi.testclient import TestClient  # noqa: E402
 
@@ -285,8 +285,8 @@ def test_web(fresh):
     with TestClient(web.app) as c:
         assert c.get("/", follow_redirects=False).headers["location"] == "/login"
         assert c.post("/runs", follow_redirects=False).headers["location"] == "/login"
-        assert c.post("/login", data={"password": "nope"}).status_code == 401
-        assert c.post("/login", data={"password": "test-password-1"}).status_code == 200
+        assert c.post("/login", data={"username": "tester", "password": "nope"}).status_code == 401
+        assert c.post("/login", data={"username": "tester", "password": "test-password-1"}).status_code == 200
         assert c.post("/runs", data={"csrf": "bad"}).status_code == 403
         import re
         token = re.search(r'name="csrf" value="([^"]+)"', c.get("/").text).group(1)
@@ -349,7 +349,7 @@ def test_translation_step_and_label(fresh, monkeypatch):
     assert rows["2"]["title_en"] is None                                          # not shown, so not translated
     assert rows["3"]["title_en"] is None and rows["3"]["body_en"] is None         # already English
     with TestClient(web.app) as c:
-        c.post("/login", data={"password": "test-password-1"})
+        c.post("/login", data={"username": "tester", "password": "test-password-1"})
         page = c.get("/?day=all").text
         assert page.count("Machine translated") == 1 and "东部战区组织实弹演习" in page and "EN&lt;东部战区&gt;" in page
         story = c.get(f"/story/{rows['1']['story_id']}").text
@@ -377,7 +377,7 @@ def test_source_samples_translated(fresh, monkeypatch):
          (json.dumps({"summary": "ok", "samples": [{"title": "海军演习开始", "url": "https://e.cn/1", "ok": True, "excerpt": "训练"}]}), sid))
     assert translate.step() and not translate.step()
     with TestClient(web.app) as c:
-        c.post("/login", data={"password": "test-password-1"})
+        c.post("/login", data={"username": "tester", "password": "test-password-1"})
         page = c.get(f"/sources/{sid}").text
     assert "Machine translated" in page and "EN&lt;海军演习&gt;" in page and "海军演习开始" in page
 
@@ -419,7 +419,7 @@ def test_export_needs_sign_in(exported):
 
 def test_export_excel(exported):
     from openpyxl import load_workbook
-    exported.post("/login", data={"password": "test-password-1"})
+    exported.post("/login", data={"username": "tester", "password": "test-password-1"})
 
     def rows(query=""):
         return list(load_workbook(io.BytesIO(exported.get("/export.xlsx" + query).content)).active.iter_rows())
@@ -436,7 +436,7 @@ def test_export_excel(exported):
 
 @pytest.mark.skipif(not export.available(), reason="the font is not in models/ (run models/get.py)")
 def test_export_pdf(exported):
-    exported.post("/login", data={"password": "test-password-1"})
+    exported.post("/login", data={"username": "tester", "password": "test-password-1"})
     page = exported.get("/").text
     assert "Export all as PDF" in page and 'href="http://e.cn/1"' in page
     text, links = pdf_of(exported.get("/export.pdf"))
@@ -486,7 +486,7 @@ def test_upgrade_translates_outlet_names_again(fresh):
 
 
 def test_overview_matches_the_lists_it_links_to(exported):
-    exported.post("/login", data={"password": "test-password-1"})
+    exported.post("/login", data={"username": "tester", "password": "test-password-1"})
     db.q("UPDATE stories SET first_seen = now() - interval '3 days' WHERE id = (SELECT min(id) FROM stories)")
     newest = web.selection("", "", "", "", "", "relevant")["days"][0]
     o = web.overview("", "", "", "relevant", newest)
@@ -501,7 +501,7 @@ def test_overview_matches_the_lists_it_links_to(exported):
 
 
 def test_story_shows_languages_side_by_side(exported):
-    exported.post("/login", data={"password": "test-password-1"})
+    exported.post("/login", data={"username": "tester", "password": "test-password-1"})
     ids = {a["url"][-1]: a["story_id"] for a in db.q("SELECT url, story_id FROM articles")}
     assert 'class="pair"' in exported.get(f"/story/{ids['1']}").text and 'class="pair"' not in exported.get(f"/story/{ids['2']}").text
     db.q("UPDATE articles SET body_en = 'one line only' WHERE story_id = %s", (ids["1"],))  # paragraphs no longer match
@@ -511,7 +511,7 @@ def test_story_shows_languages_side_by_side(exported):
 
 def test_pages_load_nothing_from_outside(exported):
     import re
-    exported.post("/login", data={"password": "test-password-1"})
+    exported.post("/login", data={"username": "tester", "password": "test-password-1"})
     css = (web.HERE / "static/style.css").read_text(encoding="utf-8")
     for f in re.findall(r"url\(([^)]+)\)", css):
         assert exported.get("/static/" + f).status_code == 200

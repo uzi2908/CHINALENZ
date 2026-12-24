@@ -1,6 +1,7 @@
 import csv
 import json
 import pathlib
+import threading
 
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
@@ -36,11 +37,25 @@ def save_setting(key, value):
     q("INSERT INTO settings (key, value) VALUES (%s, %s) ON CONFLICT (key) DO UPDATE SET value = excluded.value", (key, str(value)))
 
 
+_loading = threading.Lock()
+
+
+def load_categories():
+    """Take the current categories from the database. The web and worker processes each keep their own copy."""
+    with _loading:  # so that a slow request cannot put an older list back
+        found = {r["key"]: r["name"] for r in q("SELECT key, name FROM categories ORDER BY position, key")}
+        if found:  # new dicts, because other threads may be reading the old ones
+            config.CATEGORIES, config.KEYWORD_CATEGORIES = found, {**found, **config.GENERAL}
+
+
 def init():
-    """Create tables, and load the starter keywords and sources into an empty database."""
+    """Create tables, and load the starter categories, keywords and sources into an empty database."""
     with pool.connection() as c, c.transaction():
         c.execute("SELECT pg_advisory_xact_lock(7001)")  # web and worker start together
         c.execute((ROOT / "app/schema.sql").read_text())
+        if not c.execute("SELECT 1 FROM categories LIMIT 1").fetchone():  # never again later: one may have been removed
+            for key, name in config.STARTER_CATEGORIES.items():
+                c.execute("INSERT INTO categories (key, name) VALUES (%s, %s)", (key, name))
         if not c.execute("SELECT 1 FROM keywords LIMIT 1").fetchone():
             with open(ROOT / "seed/keywords.csv", encoding="utf-8") as f:
                 for r in csv.DictReader(f):
@@ -56,6 +71,7 @@ def init():
                       (s["name"], s["url"], s["kind"], s["lang"], s.get("headline_only", False),
                        s.get("check_status", "unchecked"),
                        json.dumps({"summary": s["note"]} if s.get("note") else {})))
+    load_categories()
 
 
 def upgrade(c):

@@ -7,8 +7,7 @@ import io
 import json
 import pathlib
 import re
-import secrets
-import time
+from collections import Counter
 from contextlib import asynccontextmanager
 from urllib.parse import parse_qsl, urlencode, urlsplit
 
@@ -21,12 +20,11 @@ from fastapi.templating import Jinja2Templates
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import config, db, export as exporter, rsshub, translate
+from . import auth, categories, config, db, export as exporter, groq, rsshub, summary, translate, weekly
 from .fetch import FetchError, clean_url
 
 HERE = pathlib.Path(__file__).parent
-if len(config.DASHBOARD_PASSWORD) < 10 or len(config.SECRET_KEY) < 32:
-    raise SystemExit("Set DASHBOARD_PASSWORD (10+ characters) and SECRET_KEY (32+ characters) in .env")
+auth.check()
 
 
 @asynccontextmanager
@@ -39,10 +37,10 @@ async def lifespan(_):
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 app.add_middleware(SessionMiddleware, secret_key=config.SECRET_KEY, https_only=config.COOKIE_SECURE,
-                   same_site="lax", max_age=14 * 86400)
+                   same_site="lax", max_age=auth.HOURS * 3600)
 app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
 T = Jinja2Templates(directory=HERE / "templates")
-T.env.globals.update(CATEGORIES=config.CATEGORIES, KW_CATEGORIES=config.KEYWORD_CATEGORIES, STRENGTHS=config.STRENGTHS, KINDS=config.KINDS, ai_on=bool(config.ANTHROPIC_API_KEY),
+T.env.globals.update(STRENGTHS=config.STRENGTHS, KINDS=config.KINDS, ai_on=bool(config.ANTHROPIC_API_KEY),
                      mt_on=translate.available(), mt_limit=config.MAX_TRANSLATE_CHARS, pdf_on=exporter.available(),
                      css_version=hashlib.sha256((HERE / "static/style.css").read_bytes()).hexdigest()[:10])  # browsers fetch a changed file at once
 T.env.filters["local"] = lambda t: t.astimezone(config.TIMEZONE).strftime("%d %b %Y, %H:%M") if t else "never"
@@ -57,6 +55,8 @@ async def headers(request, call_next):
                                             "base-uri 'none'; frame-ancestors 'none'")
     r.headers["Referrer-Policy"] = "no-referrer"
     r.headers["X-Content-Type-Options"] = "nosniff"
+    if not request.url.path.startswith("/static/"):
+        r.headers["Cache-Control"] = "no-store"  # nothing stays in the browser after signing out
     return r
 
 
@@ -77,20 +77,24 @@ async def to_login(request, _):
 
 
 def user(request: Request):
-    if not request.session.get("in"):
+    session = auth.find(request.session.get("s"))
+    if not session:
         raise LoginNeeded
+    request.state.csrf = session["csrf"]
+    db.load_categories()  # another page or process may have changed them
     return request
 
 
 def posted(request: Request, csrf: str = Form("")):
     user(request)
-    if not hmac.compare_digest(csrf.encode(), request.session.get("csrf", "-").encode()):
+    if not hmac.compare_digest(csrf.encode(), request.state.csrf.encode()):
         raise HTTPException(403, "This form has expired. Go back, reload the page and try again.")
     return request
 
 
 def page(request, name, **ctx):
-    ctx["csrf"] = request.session.get("csrf", "")
+    ctx["CATEGORIES"], ctx["KW_CATEGORIES"] = config.CATEGORIES, config.KEYWORD_CATEGORIES
+    ctx["csrf"] = getattr(request.state, "csrf", "")
     ctx["flash"] = request.session.pop("flash", None)
     return T.TemplateResponse(request, name, ctx)
 
@@ -102,7 +106,14 @@ def back(request, to, message=None):
 
 
 # ---- login ----
-_fails: dict[str, list[float]] = {}
+async def login_form(request: Request):
+    """The sign-in form, read with a size limit because anyone can send it."""
+    body = b""
+    async for part in request.stream():
+        body += part
+        if len(body) > 16_384:
+            raise HTTPException(413, "That is too long.")
+    return dict(parse_qsl(body.decode("utf-8", "replace")))
 
 
 @app.get("/login", response_class=HTMLResponse)
@@ -111,24 +122,25 @@ def login_page(request: Request):
 
 
 @app.post("/login")
-def login(request: Request, password: str = Form("")):
-    ip, now = request.client.host if request.client else "?", time.time()
-    recent = _fails[ip] = [t for t in _fails.get(ip, []) if now - t < 900]
-    everyone = _fails["all"] = [t for t in _fails.get("all", []) if now - t < 900]
-    if len(recent) >= 8 or len(everyone) >= 100:
-        return T.TemplateResponse(request, "login.html", {"error": "Too many attempts. Try again in 15 minutes."}, 429)
-    if not hmac.compare_digest(password.encode(), config.DASHBOARD_PASSWORD.encode()):
-        recent.append(now)
-        everyone.append(now)
-        return T.TemplateResponse(request, "login.html", {"error": "That password is not right."}, 401)
-    _fails.pop(ip, None)
+def login(request: Request, form: dict = Depends(login_form)):
+    key = auth.who(request)
+    if not auth.attempt(key):
+        return T.TemplateResponse(request, "login.html", {"error": f"Too many attempts. Try again in {auth.MINUTES} minutes."}, 429)
+    if not auth.right(form.get("username", ""), form.get("password", "")):
+        return T.TemplateResponse(request, "login.html", {"error": "That username or password is not right."}, 401)
+    auth.forgive(key)
+    auth.end(request.session.get("s"))
     request.session.clear()
-    request.session.update({"in": True, "csrf": secrets.token_urlsafe(24)})
-    return RedirectResponse("/", 303)
+    request.session["s"] = auth.start()
+    r = RedirectResponse("/", 303)
+    r.set_cookie(auth.DEVICE, auth.device_cookie(request), max_age=auth.DEVICE_AGE, path="/login",
+                 secure=config.COOKIE_SECURE, httponly=True, samesite="lax")
+    return r
 
 
 @app.post("/logout")
 def logout(request: Request = Depends(posted)):
+    auth.end(request.session.get("s"))
     request.session.clear()
     return RedirectResponse("/login", 303)
 
@@ -239,10 +251,12 @@ def report(request: Request = Depends(user), day: str = "", category: str = "", 
     waiting = db.one("SELECT count(*) AS n FROM stories WHERE status IN ('pending', 'submitted')")["n"]
     review = db.one("SELECT count(*) AS n FROM stories WHERE status = 'needs_review'")["n"]
     last = db.one("SELECT * FROM runs WHERE state IN ('done', 'failed') ORDER BY id DESC LIMIT 1")
+    # Only for one whole day: a summary next to filtered stories would not match them
+    daily = summary.for_page(chosen) if chosen and view == "relevant" and not (category or kind or source or text.strip()) else None
     return page(request, "report.html", groups=x["groups"], export_link=export_link, total=len(stories) if category in config.CATEGORIES else sum(counts.values()),
                 shown=len(stories), days=days, chosen=chosen, f=f, link=link, views=VIEWS, waiting=waiting,
                 review=review, last=last, sources=names, applied=applied,
-                overview=overview(kind, source, text, view, days[0] if days else None), tab="report")
+                overview=overview(kind, source, text, view, days[0] if days else None), daily=daily, tab="report")
 
 
 def download(content, name, media_type):
@@ -398,7 +412,7 @@ def keyword_state(category="", text="", state="on", weight="", page=""):
 
 def keyword_query(k, **change):
     """The state as a query string. A changed filter starts again at page 1."""
-    k = {**k, **({} if set(change) <= {"page", "edit", "tick"} else {"page": 1}), **change}
+    k = {**k, **({} if set(change) <= {"page", "edit", "tick", "add"} else {"page": 1}), **change}
     return urlencode({n: v for n, v in k.items() if v and (n, v) not in (("state", "on"), ("page", 1))})
 
 
@@ -457,12 +471,10 @@ def page_numbers(page, pages):
 
 @app.get("/keywords", response_class=HTMLResponse)
 def keywords(request: Request = Depends(user), category: str = "", text: str = "", state: str = "on", weight: str = "",
-             page_no: str = Query("1", alias="page"), edit: str = "", tick: str = ""):
+             page_no: str = Query("1", alias="page"), edit: str = "", tick: str = "", add: str = ""):
     k = keyword_state(category, text, state, weight, page_no)
     found = find_keywords(k, any_category=True)
-    counts = {c: 0 for c in config.KEYWORD_CATEGORIES}
-    for r in found:
-        counts[r["category"]] += 1
+    counts = Counter(r["category"] for r in found)
     rows = [r for r in found if not k["category"] or r["category"] == k["category"]]
     pages = max(1, -(-len(rows) // PER_PAGE))
     k["page"] = min(k["page"], pages)
@@ -475,7 +487,7 @@ def keywords(request: Request = Depends(user), category: str = "", text: str = "
     elsewhere = 0 if rows or k["state"] == "all" else len(find_keywords({**k, "state": "all"}))
     return page(request, "keywords.html", elsewhere=elsewhere, rows=rows[start:start + PER_PAGE], start=start, found=len(rows), n=n, k=k, counts=counts,
                 everything=len(found), pages=pages, numbers=page_numbers(k["page"], pages), letters=letters, states=STATES,
-                link=lambda **change: "/keywords?" + keyword_query(k, **change) + ("" if "edit" in change else "#list"), here=keyword_query(k), tick=bool(tick),
+                link=lambda **change: "/keywords?" + keyword_query(k, **change) + ("" if "edit" in change else "#add" if "add" in change else "#list"), here=keyword_query(k), tick=bool(tick), adding=bool(add),
                 editing=editing, tab="keywords")
 
 
@@ -570,7 +582,7 @@ def change_keywords(ids: list[int] = Form([]), todo: str = Form(""), toggle: int
         done = f"set to {config.STRENGTHS[int(value)].lower()}"
     elif what == "category" and value in config.KEYWORD_CATEGORIES:
         rows = db.q("UPDATE keywords SET category = %s WHERE id = ANY(%s) RETURNING id", (value, ids))
-        done = f"moved to {config.KEYWORD_CATEGORIES[value]}"
+        done = f"moved to {config.KEYWORD_CATEGORIES.get(value, value)}"
     elif todo == "delete" and confirmed == "yes":
         rows = db.q("DELETE FROM keywords WHERE id = ANY(%s) RETURNING id", (ids,))
         done = "deleted"
@@ -619,11 +631,13 @@ def import_csv(file: UploadFile, back_to: str = Form("", alias="back"), request:
     if rows and not {"english", "category"} <= rows[0].keys():
         return keyword_back(request, back_to, "Nothing was imported: the first line must name the columns, with at least english and category.")
     done = bad = 0
-    names = {name.lower(): c for c, name in config.KEYWORD_CATEGORIES.items()}
+    # The export holds keys, so an exact key comes before a name that happens to be spelled the same
+    known = config.KEYWORD_CATEGORIES
+    names = {**{c: c for c in known}, **{categories.same(name): c for c, name in known.items()}}
     for r in rows:
-        en, cat, weight = from_cell(r["english"])[:120], (r["category"] or "").strip().lower(), (r.get("weight") or "2").strip()
-        cat, ignore = names.get(cat, cat), None if r.get("ignore") is None else from_cell(r["ignore"])[:500]
-        if not en or cat not in config.KEYWORD_CATEGORIES or weight not in ("0", "1", "2"):
+        en, cat, weight = from_cell(r["english"])[:120], clean_term(r["category"] or ""), (r.get("weight") or "2").strip()
+        cat, ignore = cat if cat in known else names.get(categories.same(cat)), None if r.get("ignore") is None else from_cell(r["ignore"])[:500]
+        if not en or not cat or weight not in ("0", "1", "2"):
             bad += 1
             continue
         db.q("""INSERT INTO keywords (en, zh, category, weight, enabled, ignore) VALUES (%s,%s,%s,%s,%s,coalesce(%s, ''))
@@ -635,6 +649,54 @@ def import_csv(file: UploadFile, back_to: str = Form("", alias="back"), request:
     return keyword_back(request, back_to, f"{done} keywords added or updated" + (f", {bad} rows skipped, because the English term is missing or the category or weight is not one of those in the export." if bad else "."))
 
 
+# ---- categories ----
+def amount(n, one, many):
+    return f"{n} {one if n == 1 else many}"
+
+
+@app.get("/categories", response_class=HTMLResponse)
+def list_categories(request: Request = Depends(user), edit: str = "", added: str = ""):
+    return page(request, "categories.html", held=categories.held(), edit=edit, added=added, tab="keywords")
+
+
+@app.post("/categories")
+def add_category(name: str = Form(""), request: Request = Depends(posted)):
+    try:
+        key = categories.add(clean_term(name))
+    except categories.Refused as e:
+        return back(request, "/categories", str(e))
+    return back(request, f"/categories?added={key}", "Category added.")
+
+
+@app.post("/categories/{key}")
+def rename_category(key: str, name: str = Form(""), request: Request = Depends(posted)):
+    try:
+        categories.rename(key, clean_term(name))
+    except categories.Refused as e:
+        return back(request, "/categories", str(e))
+    return back(request, "/categories", "Category renamed. Its keywords and stories stay in it.")
+
+
+@app.get("/categories/{key}/remove", response_class=HTMLResponse)
+def confirm_remove(key: str, request: Request = Depends(user)):
+    known = config.CATEGORIES
+    if key not in known or len(known) == 1:
+        return back(request, "/categories", "The last category cannot be removed." if key in known else categories.GONE)
+    return page(request, "categories_remove.html", key=key, title=known[key], held=categories.held().get(key),
+                others={k: n for k, n in known.items() if k != key}, tab="keywords")
+
+
+@app.post("/categories/{key}/remove")
+def remove_category(key: str, to: str = Form(""), request: Request = Depends(posted)):
+    try:
+        name, other, keywords, stories = categories.remove(key, to)
+    except categories.Refused as e:
+        db.load_categories()
+        return back(request, f"/categories/{key}/remove" if key in config.CATEGORIES and len(config.CATEGORIES) > 1 else "/categories", str(e))
+    return back(request, "/categories", f'"{name}" is removed. {amount(keywords, "keyword", "keywords")} and '
+                                        f'{amount(stories, "story", "stories")} moved to "{other}".')
+
+
 # ---- runs ----
 @app.get("/runs", response_class=HTMLResponse)
 def runs(request: Request = Depends(user)):
@@ -642,7 +704,7 @@ def runs(request: Request = Depends(user)):
     age = db.setting("max_age", config.MAX_AGE_DAYS)
     # Not called busy: that reloads the page every few seconds, which would undo a choice not saved yet
     return page(request, "runs.html", rows=rows, running=any(r["state"] in ("queued", "running") for r in rows),
-                run_at=config.RUN_AT, tz=str(config.TIMEZONE), tab="runs",
+                run_at=config.RUN_AT, tz=str(config.TIMEZONE), groq_note=groq.note(), tab="runs",
                 age=age, ages={age: f"The past {age} days", **config.AGE_CHOICES},
                 per_source=db.setting("max_per_source", config.MAX_NEW_PER_SOURCE), per_sources=config.PER_SOURCE_CHOICES)
 
@@ -662,3 +724,33 @@ def run_now(request: Request = Depends(posted)):
         return back(request, "/runs", "A run is already in progress.")
     db.q("INSERT INTO runs (trigger) VALUES ('manual')")
     return back(request, "/runs", "Started.")
+
+
+# ---- weekly report ----
+@app.get("/weekly", response_class=HTMLResponse)
+def weekly_page(request: Request = Depends(user)):
+    rows = weekly.listing()
+    return page(request, "weekly.html", rows=rows, choices=weekly.choices(), period=exporter.period, ai=groq.enabled(), contact=groq.CONTACT,
+                waiting=groq.note(), newest=next((r for r in rows if r["report"] and r["report"]["brief"]), None), tab="weekly")
+
+
+@app.post("/weekly")
+def make_weekly(week: str = Form(""), request: Request = Depends(posted)):
+    if not groq.enabled():
+        return back(request, "/weekly", "Nothing was started, because GROQ_API_KEY is empty.")
+    offered = {str(s): (s, f) for s, f in weekly.choices()}
+    start, finish = offered.get(week) or weekly.choices()[0]
+    if not weekly.request(start, finish):
+        return back(request, "/weekly", "That week's report is already being made.")
+    return back(request, "/weekly", f"Started: {exporter.period(start, finish)}.")
+
+
+@app.get("/weekly/{start}.pdf")
+def weekly_file(start: str, request: Request = Depends(user)):
+    try:
+        found = weekly.pdf_of(dt.date.fromisoformat(start))
+    except ValueError:
+        found = None
+    if not found:
+        raise HTTPException(404)
+    return download(found[1], found[0], "application/pdf")

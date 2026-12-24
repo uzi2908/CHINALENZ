@@ -1,6 +1,6 @@
 # ChinaLens
 
-Collects open-source news about China's military every day, removes duplicates, sorts it by topic, and shows it on a private dashboard. It needs no paid AI.
+Collects open-source news about China's military every day, removes duplicates, sorts it by topic, and shows it on a private dashboard. It needs no paid AI and no outside account. With a key from Groq, an outside AI service, it also writes a daily summary and a weekly report.
 
 News comes in three ways:
 
@@ -16,12 +16,19 @@ There are three ways to run it. All use the same code.
 
 Needs Docker Desktop.
 
-1. `cp .env.example .env`, then set `DOMAIN=localhost` (no port number), `DB_PASSWORD`, `SECRET_KEY` (32+ characters) and `DASHBOARD_PASSWORD` (10+ characters)
+1. `cp .env.example .env`, then set `DOMAIN=localhost` (no port number), `DB_PASSWORD`, `SECRET_KEY` (32+ characters), `DASHBOARD_USERNAME` and `DASHBOARD_PASSWORD` (14+ characters). `GROQ_API_KEY` can stay empty: see [Daily summary](#daily-summary)
 2. `docker compose up -d --build`
 3. Open <https://localhost>. The browser warns about the certificate, because it was made on your own computer. Choose Advanced, then Proceed.
-4. Sign in with `DASHBOARD_PASSWORD`
+4. Sign in with `DASHBOARD_USERNAME` and `DASHBOARD_PASSWORD`
 
-**Updating from an earlier version:** copy your `.env` into the new folder, keep the folder's old name, and run `docker compose up -d --build`. Your database is updated by itself.
+**Updating from an earlier version:**
+
+1. Copy your `.env` into the new folder, and keep the folder's old name.
+2. Add `DASHBOARD_USERNAME=` with a name of your choice to `.env`, and make `DASHBOARD_PASSWORD` 14 or more characters long. **The dashboard does not start until both are done.** `docker compose logs web` then names the setting that is missing or too short.
+3. For the summaries, also add `GROQ_API_KEY=` with your key.
+4. Run `docker compose up -d --build`. Your database is updated by itself, and everyone has to sign in again.
+
+On Railway, set the same names under Variables before you run `railway up`.
 
 The first collection starts by itself after the sites have been checked. The first GDELT read downloads about 1.2 GB; later runs download only what is new, about the same for each full day. To skip GDELT, pause it on the Sources page.
 
@@ -39,6 +46,7 @@ railway add --database postgres
 railway add --service dashboard \
   --variables 'DATABASE_URL=${{Postgres.DATABASE_URL}}' \
   --variables "SECRET_KEY=$(openssl rand -hex 24)" \
+  --variables 'DASHBOARD_USERNAME=write-a-name-here' \
   --variables 'DASHBOARD_PASSWORD=write-a-long-password-here' \
   --variables 'TIMEZONE=Asia/Kolkata' \
   --variables 'RUN_AT=05:00' \
@@ -47,7 +55,9 @@ railway up --service dashboard
 railway domain --service dashboard --port 8000
 ```
 
-Use a new, long password: anyone on the internet can reach the sign-in page. The last command prints the dashboard's address.
+Use a new, long password (14 or more characters): anyone on the internet can reach the sign-in page. The last command prints the dashboard's address.
+
+For the summaries, open the dashboard service, then Variables, and add `GROQ_API_KEY`. Setting it there keeps the key out of your command history. If your Groq account has other limits than those in `.env.example`, add the `GROQ_*` limits too.
 
 To add RSSHub as a second service (it uses about 255 MB of memory when idle):
 
@@ -84,6 +94,48 @@ Check about 50 stories in the first week, and press **Not defence related** on a
 
 The **Usage** button at the top of every page opens a small window that explains how to use ChinaLens.
 
+## Signing in
+
+There is one username and one password, both set in `.env` (or under Variables on Railway). There is no sign-up page.
+
+- You are signed out 12 hours after signing in. Sign out ends the session at once, and a restart does not end it.
+- After 8 wrong attempts within 15 minutes from one address, sign-in is refused until the 15 minutes have passed. A restart does not reset this. There is also a limit of 100 wrong attempts from all addresses together. A browser that has signed in before has its own count, so strangers cannot lock you out of it.
+- The message never says whether the username or the password was wrong.
+- To change either, edit `.env` and run `docker compose up -d`. This signs out every browser.
+
+## Daily summary
+
+Off until you set `GROQ_API_KEY`. Get a key at <https://console.groq.com/keys>, put it in `.env`, and run `docker compose up -d`.
+
+The summary stands at the top of the Report page: the day in a few sentences, then all points by category. It is written after collecting, sorting and translation have finished, and goes on until every story of the day is read or the day's allowance at Groq is used up.
+
+- Stories with the most strong keywords are read first. Those that did not fit are read on later days, after that day's own stories, for up to 7 days. A line below the summary says how many stories it covers.
+- Every point must name the stories it came from. A point is dropped when it names none, or when it holds a figure that is clearly not in them. This does not catch every mistake, so check the articles before quoting.
+- When a day has no summary yet, the last one before it is shown.
+
+**What is sent to Groq:** the headline, source, date, category and the start of the text of each story, in English where there is a translation, and later the points themselves for the weekly report. Your password, keywords and notes about websites are not sent. Without a key nothing is sent, and the rest of ChinaLens works the same.
+
+**Limits:** ChinaLens counts what it uses and waits when it gets close. The starting values are those Groq lists for the model `openai/gpt-oss-120b`: 10 requests and 8,000 tokens a minute, 100 requests and 200,000 tokens a day. Compare them with your account's page, <https://console.groq.com/settings/limits>, and correct `GROQ_RPM`, `GROQ_TPM`, `GROQ_RPD` and `GROQ_TPD` in `.env` if they differ. On Sundays and Mondays, part of the day is kept for the weekly report (`GROQ_WEEKLY_TOKENS`, `GROQ_WEEKLY_REQUESTS`).
+
+When Groq is busy or the allowance is used up, the page says so in one line and the work carries on later by itself. A wrong key or a withdrawn model is explained on the Runs page. To use another model, set `GROQ_MODEL` to one that supports strict [structured outputs](https://console.groq.com/docs/structured-outputs).
+
+## Weekly report
+
+Also needs `GROQ_API_KEY`. Every Monday, after the daily run, ChinaLens makes a PDF about the week before, Monday to Sunday. If the computer was off on Monday, this happens on the next day it is on.
+
+- The **Weekly** page lists the reports. **Generate now** makes one for any of the last four weeks, or for this week so far. **Download PDF** saves it.
+- The PDF holds the week in brief, the main developments by category, and possible connections. A connection must rest on at least two different stories and name the fact they share. When there is none, the section is left out. ChinaLens cannot check that the fact is right, so read the sources.
+- The names of the sources in the PDF are links to the original articles.
+- It is made from the points of the daily summaries. A day without a summary gives its 12 strongest stories instead.
+- ChinaLens does not send the PDF to anyone. Download it and share it yourself.
+
+## Categories
+
+Open **Categories** from the Keywords page to add, rename or remove one.
+
+- A new category stays empty until keywords are added or moved to it. Stories already collected stay where they are.
+- Removing one asks which category takes over its keywords and stories. Nothing is deleted. The last category, and "General China context", cannot be removed.
+
 ## How far back it collects
 
 On the **Runs** page, choose the past 7 days (the starting choice), since the last run, or 1 to 30 days. You can also set the most new articles taken from one website per run. Both apply from the next run and never delete saved articles.
@@ -104,11 +156,11 @@ On the **Runs** page, choose the past 7 days (the starting choice), since the la
 
 A story is kept only if its headline or opening lines also mention China, Taiwan or Chinese forces. Each keyword can have phrases in which it does not count: 南海 (South China Sea) is ignored inside 中南海, the leadership compound.
 
-The Keywords page shows 50 at a time, with category tabs, a search, and A to Z links. To add many, open **Add many at once** and paste one per line as `english, chinese`. Tick keywords to turn on, turn off, move, re-weight or delete several together. There is no limit on how many you can have.
+The Keywords page shows 50 at a time, with a search, filters for category, state and strength, and A to Z links. To add many, open **Add or import** and paste them under **Add many at once**, one per line as `english, chinese`. Tick keywords to turn on, turn off, move, re-weight or delete several together. There is no limit on how many you can have.
 
 ## Translation
 
-Chinese headlines, articles and source samples are translated into English on your own machine, by the free model [OPUS-MT zh-en](https://huggingface.co/Helsinki-NLP/opus-mt-zh-en) by Helsinki-NLP (licence CC BY 4.0, converted to a compact form by Second-Dawn-Lab). Nothing is sent to an outside service. Every translation on the dashboard is marked with a **red dot**, and the Chinese original stays beside it. PDF files use the same dot, with a line at the top that says what it means. Search finds words in both.
+Chinese headlines, articles and source samples are translated into English on your own machine, by the free model [OPUS-MT zh-en](https://huggingface.co/Helsinki-NLP/opus-mt-zh-en) by Helsinki-NLP (licence CC BY 4.0, converted to a compact form by Second-Dawn-Lab). The translation sends nothing to an outside service. Every translation on the dashboard is marked with a **red dot**, and the Chinese original stays beside it. PDF files use the same dot, with a line at the top that says what it means. Search finds words in both.
 
 - The model adds about 80 MB to the Docker image and is downloaded once, during the first build. Later builds reuse it. If the download breaks, run the build again.
 - To download it before building, or to copy it to another machine, run `python models/get.py` (needs `httpx`) and keep the files in `models/`.
@@ -154,9 +206,10 @@ Backups are written to `backups/` on the same server. Copy them elsewhere now an
 ## Known limits
 
 - The same event reported in Chinese and in English appears as two stories.
+- The summaries are written by an AI model and can be wrong. Open the articles before quoting them.
 - Translations are made by a small offline model. Military terms, unit names and slogans are sometimes wrong, so check the original before quoting.
 - Reports with similar headlines, published within a day of each other, are grouped as one story. Differently worded reports of the same event stay separate.
 
 ## Code
 
-`app/sitecheck.py` tests a website, `app/collect.py` runs the daily collection, `app/gdelt.py` and `app/rsshub.py` read those two services, `app/match.py` handles keywords and duplicates, `app/model.py` sorts stories (and holds an optional AI step, off without a key), `app/web.py` is the dashboard. Tests need a PostgreSQL database, which they erase: `DATABASE_URL=... python -m pytest tests`.
+`app/sitecheck.py` tests a website, `app/collect.py` runs the daily collection, `app/gdelt.py` and `app/rsshub.py` read those two services, `app/match.py` handles keywords and duplicates, `app/model.py` sorts stories (and holds an optional AI step, off without a key), `app/groq.py` sends requests to Groq within its limits, `app/summary.py` and `app/weekly.py` write the summaries, `app/categories.py` changes the categories, `app/auth.py` handles signing in, `app/web.py` is the dashboard. Tests need a PostgreSQL database, which they erase: `DATABASE_URL=... python -m pytest tests`.

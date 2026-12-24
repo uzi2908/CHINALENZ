@@ -11,7 +11,7 @@ from app import config, db, web
 @pytest.fixture()
 def site(fresh):  # noqa: F811
     with TestClient(web.app) as c:
-        c.post("/login", data={"password": "test-password-1"})
+        c.post("/login", data={"username": "tester", "password": "test-password-1"})
         c.token = re.search(r'name="csrf" value="([^"]+)"', c.get("/keywords").text).group(1)
         c.submit = lambda path, **data: c.post(path, data={"csrf": c.token, **data})
         yield c
@@ -25,7 +25,7 @@ def test_sign_in_and_csrf(fresh):  # noqa: F811
     with TestClient(web.app) as c:
         for path in ("/keywords", "/keywords-many", "/keywords-change"):
             assert c.post(path, data={"category": "pla"}, follow_redirects=False).headers["location"] == "/login"
-        c.post("/login", data={"password": "test-password-1"})
+        c.post("/login", data={"username": "tester", "password": "test-password-1"})
         for path in ("/keywords", "/keywords-many", "/keywords-change"):
             assert c.post(path, data={"category": "pla", "csrf": "bad"}).status_code == 403
 
@@ -59,7 +59,7 @@ def test_page_numbers():
     assert web.page_numbers(5, 9) == [1, 2, 3, 4, 5, 6, 7, 8, 9]
 
 
-def test_filters_and_tab_counts(site):
+def test_filters_and_category_counts(site):
     db.q("INSERT INTO keywords (en, zh, category, weight) VALUES ('100% ready', '百分百', 'pla', 1), ('under_score', '下划线', 'scs', 2)")
     assert terms(site.get("/keywords", params={"text": "%"}).text) == ["100% ready"]
     assert terms(site.get("/keywords", params={"text": "_"}).text) == ["under_score"]
@@ -69,7 +69,11 @@ def test_filters_and_tab_counts(site):
         html = site.get("/keywords", params=query).text
         for c, name in config.KEYWORD_CATEGORIES.items():
             n = db.one(f"SELECT count(*) AS n FROM keywords WHERE category = %s AND {where}", (c,))["n"]
-            assert f">{name} {n}</a>" in html
+            assert f">{name} ({n})</option>" in html
+        n = db.one(f"SELECT count(*) AS n FROM keywords WHERE {where}", None if "%%" not in where else ())["n"]
+        assert f">All categories ({n})</option>" in html
+    page = site.get("/keywords?category=scs").text
+    assert '<option value="scs" selected>South and East China Seas (' in page and "Clear all filters" in page
     assert "Clear all filters" not in site.get("/keywords").text
 
 
@@ -131,7 +135,10 @@ def test_saving_returns_to_the_same_place(site):
     r = site.submit("/keywords", id=row["id"], en=row["en"], zh=row["zh"], category="weapons", weight="1", back="category=weapons")
     assert r.url.query == b"category=weapons&page=3" and r.url.fragment == f"k{row['id']}" and f'id="k{row["id"]}"' in r.text
     page = site.get(f"/keywords?category=weapons&page=2&edit={row['id']}").text
-    assert "<details open>" in page and "Edit keyword" in page and 'name="back" value="category=weapons&amp;page=2"' in page
+    form = page[page.index("Edit keyword"):page.index('class="filters"')]  # open, above the filters and the table
+    assert f'name="id" value="{row["id"]}"' in form and "Save changes" in form
+    assert re.search(rf'href="/keywords\?category=weapons&amp;page=2#k{row["id"]}">Cancel</a>', form)
+    assert 'name="back" value="category=weapons&amp;page=2"' in page
     for evil in ("https://evil.example/", "//evil.example", "next=//evil.example&page=2", "page=1%0d%0aSet-Cookie:x=1", "text=" + "x" * 5000):
         r = site.post("/keywords-change", data={"csrf": site.token, "back": evil}, follow_redirects=False)
         assert re.fullmatch(r"/keywords(\?[\w=&%+.-]*)?#list", r.headers["location"]) and "evil" not in r.headers["location"]
@@ -184,3 +191,15 @@ def test_single_form_and_files_with_odd_content(site):
     assert "must name the columns" in send(b"term,group\nx,pla\n")
     name = config.KEYWORD_CATEGORIES["pla"]
     assert "1 keywords added" in send(f"English,Category\nnew one,{name}\n".encode()) and db.one("SELECT category FROM keywords WHERE en = 'new one'")["category"] == "pla"
+
+
+def test_page_starts_with_the_filters_and_one_section_adds(site):
+    page = site.get("/keywords").text
+    assert page.index('class="filters"') < page.index('<div id="list">') < page.index('<details class="adding"') and page.count("<summary>Add or import</summary>") == 1
+    adding = page[page.index('<details class="adding"'):]
+    for words in ("Add a keyword", "Add many at once", "Add keywords", 'action="/keywords-import"', 'href="/keywords.csv"'):
+        assert words in adding
+    assert "Apply to ticked" in page and 'href="/categories"' in page and "Edit keyword" not in page
+    assert '<details class="adding" id="add">' in page
+    page = site.get("/keywords?category=scs&add=1").text
+    assert '<details class="adding" id="add" open>' in page and page.count('<option value="scs" selected>') == 3

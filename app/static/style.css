@@ -156,13 +156,7 @@ tbody tr:hover{background:var(--water)}.soundings tbody tr:hover{background:none
 /* Runs page limits */
 .limits select{min-width:13rem}
 /* Keywords page */
-.tabs{display:flex;flex-wrap:wrap;gap:.15rem 1.4rem;margin:1.25rem 0 0;border-bottom:1px solid var(--line)}
-.tabs a{color:var(--mute);text-decoration:none;padding:.4rem 0;margin-bottom:-1px;border-bottom:3px solid transparent;white-space:nowrap}
-.tabs a:hover{color:var(--ink)}.tabs a[aria-current]{color:var(--ink);font-weight:600;border-color:var(--ink)}
-.tools{display:grid;gap:.5rem;grid-template-columns:repeat(auto-fit,minmax(15rem,1fr))}.tools details[open]{grid-column:1/-1}
 #list,.keywords tr{scroll-margin-top:4rem}main:has(#list)>.flash{position:sticky;top:0;z-index:1;border-bottom:1px solid var(--ink)}
-.tools details{background:var(--water);padding:.6rem 1rem}.tools summary{font-weight:600}
-.tools form{margin:.9rem 0 .4rem}
 textarea{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--field);border-radius:3px;padding:.45rem .7rem;width:100%;min-height:10rem;resize:vertical}
 .wide{flex-basis:100%}
 .letters{display:flex;flex-wrap:wrap;gap:.1rem .3rem;margin:1.25rem 0 .5rem}
@@ -175,7 +169,7 @@ textarea{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var
 .tickbox input{width:1.1rem;height:1.1rem;min-height:0;padding:0;margin:0;vertical-align:middle;accent-color:var(--main)}
 .keywords tr:target{background:var(--water)}.keywords tr:target td{border-color:var(--ink)}
 .acts button.link{margin-right:.9rem}
-@media(max-width:47rem){#list,.keywords tr{scroll-margin-top:7rem}.tabs{flex-wrap:nowrap;overflow-x:auto}.tabs a{margin-bottom:0}.filters .grow{flex-basis:100%}.keywords td:nth-child(n+3){white-space:normal}.keywords th,.keywords td{padding-right:.7rem}.keywords th:nth-child(4),.keywords td:nth-child(4){display:none}.acts button.link{display:block}.letters>*{min-width:2.1rem;padding:.35rem}}
+@media(max-width:47rem){#list,.keywords tr{scroll-margin-top:7rem}.filters .grow{flex-basis:100%}.keywords td:nth-child(n+3){white-space:normal}.keywords th,.keywords td{padding-right:.7rem}.keywords th:nth-child(4),.keywords td:nth-child(4){display:none}.acts button.link{display:block}.letters>*{min-width:2.1rem;padding:.35rem}}
 
 /* Usage window. The browser opens and closes it by itself (popover), without a script */
 .bar .usage button:hover{background:var(--water)}
@@ -188,3 +182,16 @@ textarea{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var
 .usage details{border-top:1px solid var(--line);padding:.6rem 0}.usage p+details{margin-top:.75rem}.usage summary{font-weight:600}
 .usage ol,.usage ul{margin:.5rem 0 0;padding-left:1.4rem}.usage li{margin:.35rem 0}
 @media(max-width:47rem){.usage{inset:auto 1rem 1rem 1rem;width:auto;max-height:75dvh}}
+
+/* Keywords page: adding and bulk changes. Categories page */
+.adding{background:var(--water);padding:.6rem 1rem;margin:2rem 0 0;scroll-margin-top:4rem}.adding summary{font-weight:600}
+.adding section{margin:1rem 0 0;padding:.75rem 0 .4rem;border-top:1px solid var(--line)}.adding h2,.panel h2{font-size:1.1rem;margin:0 0 .6rem}
+.ticked{padding:.4rem .75rem;gap:.5rem .75rem;align-items:center}.ticked label{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem .6rem}.ticked label select{width:auto}
+.catlist{max-width:52rem}.catlist th[scope=row]{font-size:.95rem;font-weight:400;color:var(--ink);overflow-wrap:anywhere}.catlist .acts,.catlist td.muted{padding-left:2rem}
+/* Daily summary on the Report page */
+.daily{border-top:2px solid var(--ink);border-bottom:1px solid var(--line);padding:1rem 0;margin:0 0 2rem;overflow-wrap:anywhere}
+.daily h2{margin:0 0 .5rem}.daily h3{margin:1.25rem 0 .25rem}.daily details{margin:.75rem 0}
+.daily ul{margin:0;padding-left:1.25rem;max-width:46rem}.daily li{margin:.45rem 0}
+@media print{.daily details::details-content{content-visibility:visible;height:auto}.daily summary{display:none}}
+/* Weekly page */
+.week{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.5rem 2rem;padding:1rem 0;border-bottom:1px solid var(--line)}.week>div{flex:1 1 20rem}

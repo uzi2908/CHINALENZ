@@ -106,3 +106,58 @@ CREATE TABLE IF NOT EXISTS settings (    -- choices made on the dashboard
 );
 ALTER TABLE runs ADD COLUMN IF NOT EXISTS since date;  -- the run took articles from this day on
 ALTER TABLE links ADD COLUMN IF NOT EXISTS published date;  -- known for links skipped as too old, so a longer limit can try them again
+-- Categories, editable on the dashboard. "general" is fixed in config.py and never listed here
+CREATE TABLE IF NOT EXISTS categories (
+  key text PRIMARY KEY,                  -- stays the same when the name changes
+  name text NOT NULL,
+  position serial
+);
+CREATE UNIQUE INDEX IF NOT EXISTS categories_name ON categories (lower(name));
+-- Signing in
+CREATE TABLE IF NOT EXISTS sessions (
+  id text PRIMARY KEY,                   -- a hash: the cookie holds the real value
+  csrf text NOT NULL,
+  account text NOT NULL,                 -- fingerprint of the username and password, so changing them ends every session
+  created_at timestamptz NOT NULL DEFAULT now(),
+  expires_at timestamptz NOT NULL
+);
+CREATE TABLE IF NOT EXISTS failed_logins (
+  ip text NOT NULL,
+  at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS failed_logins_at ON failed_logins (at);
+-- Summaries written by Groq
+CREATE TABLE IF NOT EXISTS groq_calls (  -- what was used, to stay under the daily limits
+  id serial PRIMARY KEY,
+  at timestamptz NOT NULL DEFAULT now(),
+  purpose text NOT NULL,                 -- daily | weekly
+  tokens int NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS groq_calls_at ON groq_calls (at);
+CREATE TABLE IF NOT EXISTS summaries (   -- one per day, by the day stories were first seen (as on the Report page)
+  day date PRIMARY KEY,
+  state text NOT NULL DEFAULT 'writing', -- writing | waiting | done
+  brief text NOT NULL DEFAULT '',        -- the day in a few sentences
+  points jsonb NOT NULL DEFAULT '[]',    -- [{"category": key, "text": "...", "story_ids": [1, 2]}]
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS summary_reads ( -- progress: which stories were read, so work resumes where it stopped
+  story_id int PRIMARY KEY REFERENCES stories(id) ON DELETE CASCADE,
+  day date NOT NULL,
+  outcome text NOT NULL,                 -- read | skipped
+  at timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE summaries ADD COLUMN IF NOT EXISTS brief_points int[] NOT NULL DEFAULT '{}';  -- the points the brief was made from, by place in the list
+ALTER TABLE stories ADD COLUMN IF NOT EXISTS summary_tries int NOT NULL DEFAULT 0;
+CREATE TABLE IF NOT EXISTS weekly (
+  start date PRIMARY KEY,                -- a Monday
+  finish date NOT NULL,                  -- the Sunday after it
+  state text NOT NULL DEFAULT 'queued',  -- queued | writing | waiting | done | failed
+  trigger text NOT NULL DEFAULT 'schedule', -- schedule | manual
+  report jsonb,                          -- the finished report and its PDF. Both stay until a newer one is ready
+  pdf bytea,
+  attempts int NOT NULL DEFAULT 0,
+  requested_at timestamptz NOT NULL DEFAULT now(),
+  finished_at timestamptz
+);
+ALTER TABLE weekly ADD COLUMN IF NOT EXISTS draft jsonb;  -- the work so far on a newer one, so it resumes where it stopped

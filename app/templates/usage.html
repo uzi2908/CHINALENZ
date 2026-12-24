@@ -5,6 +5,7 @@
 <p><span class="mt still"></span> A red dot marks English text that was translated from Chinese by a computer, without human review. Names, ranks and figures can be wrong, so check the Chinese original before quoting it.</p>
 <details name="usage"{% if tab == 'report' %} open{% endif %}><summary>Read the report</summary><ol>
 <li>Open <a href="/">Report</a>. It shows the latest day, sorted into sections such as PLA forces and Taiwan Strait.</li>
+<li>The daily summary at the top tells the day in a few sentences. Open the points below it for the details. The line at the end says how many of the day's stories it covers.</li>
 <li>In the blue table, choose a number to see the stories of one category on one day.</li>
 <li>Use the search and the filters to narrow the list, then press Apply. Clear all removes the filters.</li>
 <li>Choose a headline to read the story. The name of the source opens the original article.</li>
@@ -14,20 +15,29 @@
 <li>Export Excel gives headlines and links in two columns.</li>
 <li>Export all, at the top, covers every section on the page. Your filters apply to all exports.</li>
 <li>Export PDF inside a story gives its full text, when it was saved. Chinese stories have the English and the original.</li></ul></details>
+<details name="usage"{% if tab == 'weekly' %} open{% endif %}><summary>Get the weekly report</summary><ol>
+<li>Open <a href="/weekly">Weekly</a>. The report on last week, Monday to Sunday, is made by itself every Monday after the daily run.</li>
+<li>To make one now, choose the week and press Generate now. It takes several minutes.</li>
+<li>Press Download PDF beside a report. In the PDF, the names of the sources are links to the original articles.</li>
+<li>Possible connections appear only when the reports share a stated fact. Read them as leads to check, not as findings.</li></ol></details>
 <details name="usage"{% if tab == 'sources' %} open{% endif %}><summary>Add a website</summary><ol>
 <li>Open <a href="/sources">Sources</a> and paste the website's address. Its military or defence section works best.</li>
 <li>Choose its type and language, then press Add and check.</li>
 <li>If the site passes, collecting starts with the next run. If not, choose its name to see why.</li>
 <li>To stop a site, choose its name and press Pause collecting. Start collecting turns it on again.</li></ol></details>
 <details name="usage"{% if tab == 'keywords' %} open{% endif %}><summary>Manage keywords</summary><ol>
-<li>Open <a href="/keywords">Keywords</a>. Find one with the search or the category tabs. To see those turned off as well, set Show to All and press Apply.</li>
-<li>To add several, open "Add many at once" and put one on each line, such as: coast guard, <span lang="zh">海警</span>. Choose the category and strength for all of them, then press Add keywords.</li>
+<li>Open <a href="/keywords">Keywords</a>. Find one with the search, or choose a category, and press Apply. To see those turned off as well, set Show to All.</li>
+<li>To add some, open Add or import. Under "Add many at once", put one on each line, such as: coast guard, <span lang="zh">海警</span>. Choose the category and strength for all of them, then press Add keywords.</li>
 <li>To change several, tick them, choose what to do and press Apply to ticked.</li>
-<li>One strong keyword is enough to keep a story that is about China. A supporting keyword counts only together with another one.</li></ol></details>
+<li>A story is kept when its headline or opening lines mention China, Taiwan or Chinese forces, and it matches one strong keyword or two supporting ones. Context only keywords never count alone.</li></ol></details>
+<details name="usage"><summary>Change the categories</summary><ol>
+<li>Open <a href="/categories">Categories</a> from the Keywords page. Type a name and press Add category.</li>
+<li>Give it keywords: add new ones, or tick some on the Keywords page and move them there. Until then it stays empty.</li>
+<li>Rename changes only the name. Remove first asks which category takes over the keywords and stories. Nothing is deleted.</li></ol></details>
 <details name="usage"{% if tab == 'runs' %} open{% endif %}><summary>Collect news now</summary><ol>
 <li>News is collected every day by itself, as long as ChinaLens is running.</li>
 <li>To collect at once, open <a href="/runs">Runs</a> and press Run now. It usually takes several minutes, and the button says Running until it has finished.</li>
 <li>On the same page, choose how far back to collect, then press Save limits.</li>
 <li>Click the date of a run to see how many articles came from each website.</li></ol></details>
-<p class="muted">Translations are made inside ChinaLens and sent to no other service. Translation model: OPUS-MT zh-en by Helsinki-NLP, licence CC BY 4.0.</p>
+<p class="muted">Translations are made inside ChinaLens and sent to no other service. The summaries are written by Groq, an outside service: when a Groq key is set, the text of the articles is sent there. Translation model: OPUS-MT zh-en by Helsinki-NLP, licence CC BY 4.0.</p>
 </div></div>
