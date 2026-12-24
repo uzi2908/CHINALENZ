@@ -1,0 +1,71 @@
+/* ChinaLens theme "the lit eye". Loads after app/static/style.css and only changes the look.
+   Ink ground with a dragon from Chen Rong's scroll of 1244. Gold is the dragon's eye: it marks what is current, and nothing else.
+   Red stays reserved for the machine translation dot. */
+@font-face{font-family:Alegreya;font-weight:700;font-display:swap;src:url(fonts/alegreya-latin-700-normal.woff2) format("woff2")}
+@font-face{font-family:Alegreya;font-weight:700;font-display:swap;src:url(fonts/alegreya-latin-ext-700-normal.woff2) format("woff2");unicode-range:U+0100-02BA,U+1E00-1E9F,U+1EF2-1EFF}
+:root{
+  --deep:#0e2233;--deep-ink:#f1f6f8;--deep-mute:#aec4d1;--gold:#f0ae32;
+  --bg:#f1f5f4;--sheet:#fff;--water:#dde8ea;--ink:#14293a;--mute:#4a6170;--line:#c3d1d5;--field:#688090;
+  --link:#17588a;--main:#17588a;--main-ink:#fff;--good:#1c6b55;
+  --bar:var(--deep);--bar-ink:var(--deep-ink);--bar-mute:var(--deep-mute);
+  --d1:#d6e6ea;--d2:#a5cbd6;--d3:#5f9fb8;--d4:#17588a;--d-ink:#14293a;--d4-ink:#fff
+}
+@media(prefers-color-scheme:dark){:root{
+  --deep:#081723;--bg:#0f2030;--sheet:#152a3c;--water:#1b3447;--ink:#e2ecf1;--mute:#a3b9c6;--line:#2a475c;--field:#6f8b9d;
+  --link:#8fc6e6;--main:#a9d3ea;--main-ink:#0c1b28;--good:#7fcdb0;
+  --d1:#1b3a4e;--d2:#24536d;--d3:#2f7696;--d4:#8cc7de;--d-ink:#eef5f8;--d4-ink:#0c1b28
+}}
+h1,.brand{font-family:Alegreya,Georgia,serif;font-weight:700}
+h1{font-size:2.9rem;line-height:1.05}
+.brand{font-size:1.45rem;display:flex;align-items:center;gap:.6rem}
+.brand::before{content:"";width:2rem;height:2rem;background:url(art/eye.svg) center/contain no-repeat}
+.bar nav a[aria-current]{border-color:var(--gold)}
+.views a[aria-current],.tabs a[aria-current]{border-color:var(--gold)}
+.soundings td [aria-current]{outline:3px solid var(--gold);outline-offset:-1px}
+
+/* The heading of every page lies on the same dark ground as the bar, across the whole window */
+main:has(>.head){padding-top:0}
+main>.head{position:relative;background:var(--deep);box-shadow:0 0 0 100vmax var(--deep);clip-path:inset(0 -100vmax);color:var(--deep-ink);padding:1.75rem 0 2rem;margin-bottom:2rem}
+main>.head .lede{color:var(--deep-mute)}
+main>.head .orig{color:var(--deep-mute)}
+main>.head .mt{background:#ff5a5f}
+/* A message or a link back above the heading belongs to the same dark ground */
+main:has(>.head)>.flash,main:has(>.head)>.crumb{background:var(--deep);box-shadow:0 0 0 100vmax var(--deep);clip-path:inset(0 -100vmax);color:var(--deep-ink);margin:0;padding:1rem 0}
+main:has(>.head)>.crumb{padding-bottom:1px;margin-bottom:-1px}main:has(>.head)>.crumb a{color:#8fc6e6}
+main:has(>.head)>.crumb a:focus-visible{outline-color:var(--gold)}
+.head .button{background:transparent;color:var(--deep-ink);border-color:#7f9bad}.head .button:hover{background:#1f3d53}
+.head button.main{background:var(--deep-ink);border-color:var(--deep-ink);color:#0e2233}
+.head :focus-visible{outline-color:var(--gold)}
+
+/* Report: the dragon looks at the day's heading. The buttons move under the text to leave it room */
+main:has(>.views)>.head{position:relative;display:block;min-height:21rem;padding:4.25rem 0 2rem;
+  background:url(art/dragon-watching-eye.webp) right -3rem top 0/auto 23rem no-repeat,url(art/dragon-watching.webp) right -3rem top 0/auto 23rem no-repeat,var(--deep)}
+main:has(>.views)>.head>div{max-width:29rem}
+main:has(>.views)>.head .actions{margin-top:1.5rem}
+
+/* Sheets: the summary and the filters stand out from the page */
+.daily{background:var(--sheet);border:0;border-top:3px solid var(--ink);padding:1.25rem 1.5rem 1.5rem}
+.filters,.panel{border-bottom:1px solid var(--line)}
+.sechead h2{font-size:1.5rem}
+
+/* Sign in: the dragon that faces the viewer */
+.login{background:var(--deep);color:var(--deep-ink)}
+.login .bar{background:none}
+.login main{min-height:calc(100dvh - 7rem);padding-top:12vh;
+  background:url(art/dragon-facing-eye.webp) right top/auto min(82vh,46rem) no-repeat,url(art/dragon-facing.webp) right top/auto min(82vh,46rem) no-repeat}
+.login label{color:var(--deep-mute)}.login input{color:var(--deep-ink);background:#0e2233;border-color:#7f9bad}
+.login button.main{background:var(--deep-ink);border-color:var(--deep-ink);color:#0e2233}
+.login .error{color:#f7a6c8}.login footer{color:var(--deep-mute)}.login :focus-visible{outline-color:var(--gold)}
+/* Dotting the eyes: once, on the sign-in page only */
+@media(prefers-reduced-motion:no-preference){
+  .login main{animation:eyes 1.1s .35s ease-out backwards}
+  @keyframes eyes{from{background-size:0 0,auto min(82vh,46rem)}1%{background-size:auto min(82vh,46rem),auto min(82vh,46rem)}}
+}
+@media(max-width:62rem){main:has(>.views)>.head{background-position:right -14rem top 0}}
+@media(max-width:47rem){
+  h1{font-size:2.2rem}main>.head{padding:1.25rem 0 1.5rem}
+  main:has(>.views)>.head{padding-top:11.5rem;min-height:0;background-size:auto 13rem;background-position:right -7rem top 0}
+  .login main{padding-top:19rem;background-size:auto 21rem;background-position:right -3rem top 0}.login main{animation:none}
+  .daily{margin-left:-1rem;margin-right:-1rem;padding:1rem}
+}
+@media print{main>.head{background:none;color:#000;min-height:0;box-shadow:none}}

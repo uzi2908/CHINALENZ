@@ -3,3 +3,4 @@
 backups
 models/*
 !models/get.py
+design

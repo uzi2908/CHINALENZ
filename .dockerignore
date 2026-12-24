@@ -6,3 +6,4 @@ tests
 models/*.part*
 models/*.new
 models/__pycache__
+design

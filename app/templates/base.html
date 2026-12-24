@@ -1,7 +1,7 @@
 {% from "icons.html" import icon %}<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 {% if busy %}<meta http-equiv="refresh" content="6">{% endif %}
-<title>{% block title %}Report{% endblock %} - ChinaLens</title><link rel="stylesheet" href="/static/style.css?v={{ css_version }}"></head>
+<title>{% block title %}Report{% endblock %} - ChinaLens</title><link rel="stylesheet" href="/static/style.css?v={{ css_version }}"><link rel="stylesheet" href="/static/theme.css?v={{ css_version }}"><link rel="icon" href="/static/art/favicon.svg" type="image/svg+xml"></head>
 <body{% block body %}{% endblock %}><a class="skip" href="#main">Skip to the content</a>
 <header class="bar"><div><a class="brand" href="/">ChinaLens</a>
 {% if tab %}<nav aria-label="Pages">{% for k, u, n in [('report','/','Report'),('weekly','/weekly','Weekly'),('sources','/sources','Sources'),('keywords','/keywords','Keywords'),('runs','/runs','Runs')] %}<a href="{{ u }}"{% if tab == k %} aria-current="page"{% endif %}>{{ n }}</a>{% endfor %}</nav>

@@ -6,3 +6,4 @@ models/*
 !models/get.py
 RAILWAY.md
 DEMO.md
+design/

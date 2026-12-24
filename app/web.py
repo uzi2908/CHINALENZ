@@ -42,7 +42,7 @@ app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
 T = Jinja2Templates(directory=HERE / "templates")
 T.env.globals.update(STRENGTHS=config.STRENGTHS, KINDS=config.KINDS, ai_on=bool(config.ANTHROPIC_API_KEY),
                      mt_on=translate.available(), mt_limit=config.MAX_TRANSLATE_CHARS, pdf_on=exporter.available(),
-                     css_version=hashlib.sha256((HERE / "static/style.css").read_bytes()).hexdigest()[:10])  # browsers fetch a changed file at once
+                     css_version=hashlib.sha256(b"".join((HERE / "static" / f).read_bytes() for f in ("style.css", "theme.css"))).hexdigest()[:10])  # browsers fetch a changed file at once
 T.env.filters["local"] = lambda t: t.astimezone(config.TIMEZONE).strftime("%d %b %Y, %H:%M") if t else "never"
 T.env.filters["day"] = lambda d: f"{d.day} {d:%B %Y}" if d else "undated"
 T.env.filters["host"] = lambda u: urlsplit(u).hostname or u

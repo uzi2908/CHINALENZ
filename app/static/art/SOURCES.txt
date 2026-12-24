@@ -1,0 +1,6 @@
+dragon-*.webp: cut from "Nine Dragons" by Chen Rong, 1244, Museum of Fine Arts, Boston.
+https://commons.wikimedia.org/wiki/File:Chen_Rong_-_Nine_Dragons.jpg
+Marked public domain there. A university copy of the picture claims its own image copyright,
+so check the museum's terms before any commercial use.
+
+eye.svg, favicon.svg: drawn for ChinaLens.
