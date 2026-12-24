@@ -70,10 +70,10 @@ The owner asked to discuss the approach before building. Agree on any change to 
 | `app/worker.py` | Background loops: daily run, site checks, sorting, translation, and `writing()` for the weekly report and the daily summary |
 | `app/web.py`, `app/templates/`, `app/static/` | The dashboard. `overview()` fills the table of stories per day; `filters()` is shared by the page, the table and the exports |
 | `app/templates/usage.html` | The floating Usage window, a browser popover without scripts. Update it when a button or page changes |
-| `app/static/theme.css`, `app/static/art/` | The look: colours, headings, dragons. `design/` holds the originals and is not part of the Docker image |
+| `app/static/theme.css`, `app/static/dark.css`, `app/static/art/` | The look: colours, headings, dragons. All dark colours are in `dark.css`, which `base.html` loads by the choice under Theme (cookie `look`). `design/` holds the originals and is not part of the Docker image |
 | `app/start.py` | Dashboard and worker in one container, for Railway |
 | `seed/keywords.csv`, `seed/sources.json` | Starter keywords and sites |
-| `tests/` | Tests: `test_core.py`, `test_limits.py` (age limits, matching speed-up), `test_keywords.py` (Keywords page), `test_usage.py` (Usage window, red dot), `test_clean.py` (website text), `test_auth.py` (sign-in), `test_categories.py`, `test_groq.py` (limits and errors, with a fake Groq), `test_summary.py`, `test_weekly.py` |
+| `tests/` | Tests: `test_core.py`, `test_limits.py` (age limits, matching speed-up), `test_keywords.py` (Keywords page), `test_usage.py` (Usage window, red dot), `test_clean.py` (website text), `test_auth.py` (sign-in), `test_categories.py`, `test_look.py` (light and dark), `test_groq.py` (limits and errors, with a fake Groq), `test_summary.py`, `test_weekly.py` |
 
 ### How matching works
 
@@ -123,11 +123,11 @@ python -m venv .venv
 docker rm -f osint-test-db
 ```
 
-Expected: 203 passed. The tests use that database by default and make no downloads.
+Expected: 205 passed. The tests use that database by default and make no downloads.
 
 ## What is proven
 
-- All 203 tests pass.
+- All 205 tests pass.
 - Two full live runs with the dashboard and worker started by `app/start.py`, on a cloud machine. The first took about 5.5 minutes and gave 52 stories, most of them on topic. The second saved no page twice.
 - Read directly: Global Times, China Daily, Foreign Ministry (English), Xinhua (English China page), USNI News (headlines only).
 - Read through RSSHub: Huanqiu Military and the People's Daily newspaper.

@@ -6,18 +6,12 @@
 @font-face{font-family:Plex;font-weight:600;font-display:swap;src:url(fonts/plex-sans-ext-600.woff2) format("woff2");unicode-range:U+0100-02BA,U+1E00-1E9F,U+1EF2-1EFF,U+20A0-20AB,U+2C60-2C7F}
 
 :root{
-  color-scheme:light dark;
+  color-scheme:light;
   --bg:#fff;--water:#e6f0f6;--ink:#16324a;--mute:#4c6374;--line:#c9d6df;--field:#6b8191;
   --link:#1b5c88;--main:#16324a;--main-ink:#fff;--magenta:#a3195b;--red:#d3121f;--good:#1d6a43;
   --bar:#16324a;--bar-ink:#fff;--bar-mute:#bdd0de;
   --d1:#e3eff6;--d2:#bcd9e9;--d3:#86b7d3;--d4:#2c6991;--d-ink:#16324a;--d4-ink:#fff
 }
-@media(prefers-color-scheme:dark){:root{
-  --bg:#0f1c27;--water:#182b3a;--ink:#dfe9f0;--mute:#a0b4c2;--line:#2b4152;--field:#6d8799;
-  --link:#93c5e4;--main:#b9d8ea;--main-ink:#0f1c27;--magenta:#f295be;--red:#ff5a5f;--good:#86cfa6;
-  --bar:#0a141d;--bar-ink:#e8f0f5;--bar-mute:#9fb4c3;
-  --d1:#1a3143;--d2:#23475f;--d3:#30688a;--d4:#8dc3e0;--d-ink:#eaf3f8;--d4-ink:#0f1c27
-}}
 
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:1rem/1.5 Plex,system-ui,-apple-system,"Segoe UI","Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif}

@@ -1,0 +1,7 @@
+/* The dark colours. base.html loads this file last: always, never, or when the device asks for it, as chosen under Theme */
+:root{
+  color-scheme:dark;
+  --deep:#081723;--bg:#0f2030;--sheet:#152a3c;--water:#1b3447;--ink:#e2ecf1;--mute:#a3b9c6;--line:#2a475c;--field:#6f8b9d;
+  --link:#8fc6e6;--main:#a9d3ea;--main-ink:#0c1b28;--magenta:#f295be;--red:#ff5a5f;--good:#7fcdb0;
+  --d1:#1b3a4e;--d2:#24536d;--d3:#2f7696;--d4:#8cc7de;--d-ink:#eef5f8;--d4-ink:#0c1b28
+}

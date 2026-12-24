@@ -172,6 +172,8 @@ Chinese headlines, articles and source samples are translated into English on yo
 
 The table at the top counts the stories collected per day and category, for up to 14 days. Deeper blue means more. Choose a number, a date or a category to see those stories. Inside an article, the English translation and the Chinese original stand side by side.
 
+**Theme**, at the top of every page, sets light or dark for this browser. Without a choice, ChinaLens follows the device.
+
 The fonts are IBM Plex Sans and, for headings, Alegreya (both SIL Open Font License 1.1). The icons are Tabler Icons (MIT). The dragons come from *Nine Dragons* by Chen Rong, 1244, Museum of Fine Arts, Boston; see `app/static/art/SOURCES.txt` for the licence notes. All are stored in `app/static`, so the pages load nothing from other sites.
 
 ## Exports

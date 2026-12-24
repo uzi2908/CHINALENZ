@@ -42,7 +42,7 @@ app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
 T = Jinja2Templates(directory=HERE / "templates")
 T.env.globals.update(STRENGTHS=config.STRENGTHS, KINDS=config.KINDS, ai_on=bool(config.ANTHROPIC_API_KEY),
                      mt_on=translate.available(), mt_limit=config.MAX_TRANSLATE_CHARS, pdf_on=exporter.available(),
-                     css_version=hashlib.sha256(b"".join((HERE / "static" / f).read_bytes() for f in ("style.css", "theme.css"))).hexdigest()[:10])  # browsers fetch a changed file at once
+                     css_version=hashlib.sha256(b"".join((HERE / "static" / f).read_bytes() for f in ("style.css", "theme.css", "dark.css"))).hexdigest()[:10])  # browsers fetch a changed file at once
 T.env.filters["local"] = lambda t: t.astimezone(config.TIMEZONE).strftime("%d %b %Y, %H:%M") if t else "never"
 T.env.filters["day"] = lambda d: f"{d.day} {d:%B %Y}" if d else "undated"
 T.env.filters["host"] = lambda u: urlsplit(u).hostname or u
@@ -143,6 +143,19 @@ def logout(request: Request = Depends(posted)):
     auth.end(request.session.get("s"))
     request.session.clear()
     return RedirectResponse("/login", 303)
+
+
+@app.post("/look")
+def choose_look(look: str = Form(""), back_to: str = Form("/", alias="back"), request: Request = Depends(posted)):
+    """Light, dark, or as the device is set. Kept in this browser only."""
+    if not re.fullmatch(r"/(?![/\\])[\x21-\x7e]*", back_to):  # only a page of this site
+        back_to = "/"
+    r = RedirectResponse(back_to, 303)
+    if look in ("light", "dark"):
+        r.set_cookie("look", look, max_age=365 * 86400, secure=config.COOKIE_SECURE, httponly=True, samesite="lax")
+    else:
+        r.delete_cookie("look", secure=config.COOKIE_SECURE, httponly=True, samesite="lax")
+    return r
 
 
 @app.get("/health", response_class=PlainTextResponse)

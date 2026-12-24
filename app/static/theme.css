@@ -10,11 +10,6 @@
   --bar:var(--deep);--bar-ink:var(--deep-ink);--bar-mute:var(--deep-mute);
   --d1:#d6e6ea;--d2:#a5cbd6;--d3:#5f9fb8;--d4:#17588a;--d-ink:#14293a;--d4-ink:#fff
 }
-@media(prefers-color-scheme:dark){:root{
-  --deep:#081723;--bg:#0f2030;--sheet:#152a3c;--water:#1b3447;--ink:#e2ecf1;--mute:#a3b9c6;--line:#2a475c;--field:#6f8b9d;
-  --link:#8fc6e6;--main:#a9d3ea;--main-ink:#0c1b28;--good:#7fcdb0;
-  --d1:#1b3a4e;--d2:#24536d;--d3:#2f7696;--d4:#8cc7de;--d-ink:#eef5f8;--d4-ink:#0c1b28
-}}
 h1,.brand{font-family:Alegreya,Georgia,serif;font-weight:700}
 h1{font-size:2.9rem;line-height:1.05}
 .brand{font-size:1.45rem;display:flex;align-items:center;gap:.6rem}
@@ -69,3 +64,11 @@ main:has(>.views)>.head .actions{margin-top:1.5rem}
   .daily{margin-left:-1rem;margin-right:-1rem;padding:1rem}
 }
 @media print{main>.head{background:none;color:#000;min-height:0;box-shadow:none}}
+
+/* Theme: a small window under its button, opened by the browser like Usage */
+.look{color:var(--ink);background:var(--bg);border:2px solid var(--ink);padding:.5rem;inset:3.75rem max(1.5rem,calc((100vw - 73rem)/2)) auto auto}
+.look form{display:grid;gap:.25rem;margin:0}
+.bar .look button{color:var(--ink);padding:.45rem .9rem;justify-content:flex-start;border-left:3px solid transparent;border-radius:0}
+.bar .look button:hover{color:var(--ink);background:var(--water)}
+.bar .look button[aria-pressed=true]{font-weight:600;border-color:var(--gold)}
+.bar .look :focus-visible{outline-color:var(--link)}
