@@ -30,7 +30,7 @@ class Groq:
     def __call__(self, system, text, schema, purpose, max_tokens=2000):
         assert purpose == "weekly"
         assert sum(map(groq.tokens, (system, text, json.dumps(schema)))) + max_tokens <= config.GROQ_TPM
-        kind = next(iter(schema["properties"]))
+        kind = next(iter(schema["properties"])).replace("tldr", "brief")
         self.asked.append((kind, text))
         reply = self.replies.pop(0) if self.replies else None
         if isinstance(reply, Exception):
@@ -38,7 +38,7 @@ class Groq:
         db.q("INSERT INTO groq_calls (purpose, tokens) VALUES ('weekly', 3000)")
         lines = [json.loads(x) for x in text.split("\n")]
         return reply or {"developments": {"developments": [{"text": x["text"], "story_ids": x["stories"]} for x in lines]},
-                         "brief": {"brief": "The navy sailed east of Taiwan."}, "connections": {"connections": self.connections}}[kind]
+                         "brief": {"tldr": ["The navy sailed east of Taiwan."]}, "connections": {"connections": self.connections}}[kind]
 
 
 @pytest.fixture()
@@ -280,7 +280,7 @@ def test_pdf_holds_only_the_summary(site, ai):
     r = site.get(f"/weekly/{START}.pdf")
     assert r.headers["content-type"] == "application/pdf" and 'filename="chinalens-weekly-2026-12-14-to-2026-12-20.pdf"' in r.headers["content-disposition"]
     words, links = read(r.content)
-    assert words.startswith("Weekly summary: from 14 December 2026 to 20 December 2026 The week in brief The navy sailed east of Taiwan.")
+    assert words.startswith("Weekly summary: from 14 December 2026 to 20 December 2026 TL;DR The navy sailed east of Taiwan.")
     for w in ("PLA forces", "Military exercises", "14 December 2026", "Ministry of National Defense, South China Morning Post", "山东舰", "Global Times", "page 1"):
         assert w in words, w
     for w in ("http", "www", ".com", "javascript", "Taiwan Strait", "Possible connections", "Exported", "AI", "stories", "Other developments"):

@@ -6,7 +6,7 @@
 <button class="main"{% if not ai %} disabled{% endif %}>Generate now</button>
 <p class="muted hint">This takes several minutes. Making a week again replaces its PDF only once the new one is ready.</p></form>
 {% if rows|selectattr('state', 'in', ['queued', 'writing', 'waiting'])|list and ai %}<p class="note" role="status">{% if waiting %}{{ waiting.text }}{% else %}A report is being made. <a href="/weekly">Refresh the page</a> to see whether it is ready.{% endif %}</p>{% endif %}
-{% if newest %}<section class="read"><h2>The week in brief</h2><p class="muted">Weekly summary: {{ period(newest.start, newest.shown) }}</p><p class="summary">{{ newest.report.brief }}</p></section>{% endif %}
+{% if newest %}<section class="read"><h2>TL;DR</h2><p class="muted">Weekly summary: {{ period(newest.start, newest.shown) }}</p>{% set lines = newest.report.brief.split('\n') %}{% if lines|length > 1 %}<ol>{% for x in lines %}<li>{{ x }}</li>{% endfor %}</ol>{% else %}<p>{{ lines[0] }}</p>{% endif %}</section>{% endif %}
 <h2>Reports</h2>
 {% for r in rows %}<div class="week"><div><h3>Weekly summary: {{ period(r.start, r.shown) }}</h3>
 <p class="muted">{% if r.state == 'queued' %}Waiting to start.{% elif r.state == 'writing' %}Being written.{% elif r.state == 'waiting' %}Waiting for Groq.{% elif r.state == 'failed' %}<span class="error">{{ 'A newer version' if r.report else 'This report' }} could not be made. You can try again with Generate now. {{ contact }}</span>{% elif r.empty %}No stories were saved in this week, so there is nothing to report.{% else %}Ready.{% endif %}

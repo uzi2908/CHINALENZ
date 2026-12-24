@@ -1,12 +1,14 @@
 """The daily summary, with a fake Groq. Nothing is sent."""
 import datetime as dt
+import io
 import re
 
 import pytest
 from fastapi.testclient import TestClient
+from pypdf import PdfReader
 from test_core import close_pool, fresh  # noqa: F401  (fixtures)
 
-from app import config, db, groq, summary, translate, web
+from app import config, db, export, groq, summary, translate, web
 
 
 def name(i):
@@ -24,7 +26,7 @@ class Fake:
         assert groq.tokens(system) + groq.tokens(text) + groq.tokens(str(schema)) + max_tokens <= config.GROQ_TPM
         if system == summary.BRIEF:
             self.briefs.append(text)
-            return {"brief": f"Brief number {len(self.briefs)}."}
+            return {"tldr": [f"Brief number {len(self.briefs)}."]}
         ids = [int(i) for i in re.findall(r'<story id="(\d+)">', text)]
         self.asked.append(ids)
         self.last = text
@@ -225,7 +227,7 @@ def test_brief_that_fails_stays_empty(fake, monkeypatch):
         return fake(system, *a, **k)
     monkeypatch.setattr(groq, "ask", ask)
     work()
-    assert not summary.step() and len(fake.briefs) == 1 and day()["brief"] == "" and day()["state"] == "done"
+    assert not summary.step() and len(fake.briefs) == summary.BRIEF_TRIES and day()["brief"] == "" and day()["state"] == "done"
 
 
 def test_long_and_hostile_texts(fake):
@@ -246,8 +248,8 @@ def test_page(site, fake, monkeypatch):
     work()
     s = section(site.get("/").text)
     assert "&lt;b&gt;Bold&lt;/b&gt; &amp; &lt;script&gt;" in s and "<script" not in s and "<b>" not in s
-    assert s.index("Brief number 1.") < s.index("<h3>PLA forces</h3>") < s.index("<h3>Weapons and technology</h3>") and "<a " not in s and "style=" not in s
-    assert "Covers 2 of 2 stories." in s and "There is no summary" not in s and "<details>" in s
+    assert s.index("Brief number 1.") < s.index("<h3>PLA forces</h3>") < s.index("<h3>Weapons and technology</h3>") and [x for x in re.findall(r'<a [^>]*href="([^"]*)', s) if not x.startswith("https://e.cn/")] in ([], [f"/summary/{summary.today()}.pdf"]) and "style=" not in s
+    assert "Covers" not in s and "Full summary (2 points)" in s and s.count('href="https://e.cn/') == 2 and "There is no summary" not in s and "<details>" in s
     for query in ("category=pla", "text=PLA", "kind=press", "source=1", "view=rejected", "day=all"):
         assert not section(site.get("/?" + query).text), query
     db.save_setting("groq_note", "key")
@@ -262,7 +264,7 @@ def test_a_changed_story_leaves_the_page(site, fake):
     work()
     db.q("UPDATE stories SET status = 'rejected' WHERE id = %s", (a,))
     s = section(site.get("/").text)
-    assert name(a) not in s and name(b) in s and "Brief number" not in s and "Covers 1 of 1 story." in s
+    assert name(a) not in s and name(b) in s and "Brief number" not in s
     work()
     assert len(fake.briefs) == 1  # not for every click
     db.q("UPDATE summaries SET updated_at = now() - interval '1 hour'")
@@ -292,3 +294,55 @@ def test_earlier_summary_and_notes(site, fake):
 def test_no_promise_for_days_before_the_summaries(site, fake):
     story(ago=20)
     assert not section(site.get("/").text)
+
+
+def test_a_failed_brief_is_tried_again(fake, monkeypatch):
+    story(strong=1)
+    work()
+    # As left by the first version: the brief failed once and was never written
+    db.q("UPDATE summaries SET brief = '', brief_tries = 0")
+    work()
+    assert day()["brief"] == "Brief number 2." and len(fake.briefs) == 2
+    work()
+    assert len(fake.briefs) == 2
+
+
+def test_short_lines():
+    sources = "- PLA forces: The U.S. Navy tracked 40 jets."
+    answer = {"tldr": ["1. The U.S. Navy tracked 40 jets.", "China flew 99 bombers.", " ", 5, "- Nobody was hurt."]}
+    assert summary.short_lines(answer, sources) == ["The U.S. Navy tracked 40 jets.", "Nobody was hurt."]  # 99 is in no point
+    assert summary.short_lines({"tldr": "x"}, sources) == summary.short_lines({}, sources) == summary.as_lines("") == []
+
+
+def test_an_old_paragraph_becomes_short_lines(site, fake):
+    story(strong=1)
+    work()
+    db.q("UPDATE summaries SET brief = 'The U.S. Navy sailed. Nobody was hurt.', brief_style = 1")
+    s = section(site.get("/").text)
+    assert "<h3>TL;DR</h3><ol><li>The U.S. Navy sailed.</li><li>Nobody was hurt.</li></ol>" in s
+    work()
+    assert day()["brief"] == "Brief number 2." and day()["brief_style"] == 2
+    work()
+    assert len(fake.briefs) == 2
+
+
+def test_points_are_numbered_through(site, fake):
+    for category in ("pla", "pla", "taiwan"):
+        story(category=category)
+    work()
+    assert re.findall(r'<ol start="(\d+)">', section(site.get("/").text)) == ["1", "3"]
+
+
+@pytest.mark.skipif(not export.available(), reason="the font is not in models/ (run models/get.py)")
+def test_pdf(site, fake):
+    path = f"/summary/{summary.today()}.pdf"
+    assert site.get(path).status_code == 404 and site.get("/summary/junk.pdf").status_code == 404
+    story(), story(category="taiwan")
+    work()
+    assert "Download summary as PDF" in section(site.get("/").text)
+    r = site.get(path)
+    pages = PdfReader(io.BytesIO(r.content)).pages
+    text = "\n".join(p.extract_text() for p in pages)
+    links = [a.get_object()["/A"]["/URI"] for p in pages for a in p.get("/Annots", [])]
+    assert f"summary-{summary.today()}.pdf" in r.headers["content-disposition"] and "Brief number 1." in text
+    assert "1. Point about" in text and "2. Point about" in text and "http" not in text and len(links) == 2 and all(x.startswith("https://e.cn/") for x in links)

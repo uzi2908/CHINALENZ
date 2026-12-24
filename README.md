@@ -107,10 +107,11 @@ There is one username and one password, both set in `.env` (or under Variables o
 
 Off until you set `GROQ_API_KEY`. Get a key at <https://console.groq.com/keys>, put it in `.env`, and run `docker compose up -d`.
 
-The summary stands at the top of the Report page: the day in a few sentences, then all points by category. It is written after collecting, sorting and translation have finished, and goes on until every story of the day is read or the day's allowance at Groq is used up.
+The summary stands at the top of the Report page: **TL;DR** gives the main events in short lines, and **Full summary** opens all points by category, with links to the original articles. It is written after collecting, sorting and translation have finished, and goes on until every story of the day is read or the day's allowance at Groq is used up.
 
-- Stories with the most strong keywords are read first. Those that did not fit are read on later days, after that day's own stories, for up to 7 days. A line below the summary says how many stories it covers.
+- Stories with the most strong keywords are read first. Those that did not fit are read on later days, after that day's own stories, for up to 7 days. Until every story is read, a line below the summary says how many it covers.
 - Every point must name the stories it came from. A point is dropped when it names none, or when it holds a figure that is clearly not in them. This does not catch every mistake, so check the articles before quoting.
+- The points are numbered from the first category to the last. **Download summary as PDF** saves both parts, with the same links.
 - When a day has no summary yet, the last one before it is shown.
 
 **What is sent to Groq:** the headline, source, date, category and the start of the text of each story, in English where there is a translation, and later the points themselves for the weekly report. Your password, keywords and notes about websites are not sent. Without a key nothing is sent, and the rest of ChinaLens works the same.
@@ -124,7 +125,7 @@ When Groq is busy or the allowance is used up, the page says so in one line and 
 Also needs `GROQ_API_KEY`. Every Monday, after the daily run, ChinaLens makes a PDF about the week before, Monday to Sunday. If the computer was off on Monday, this happens on the next day it is on.
 
 - The **Weekly** page lists the reports. **Generate now** makes one for any of the last four weeks, or for this week so far. **Download PDF** saves it.
-- The PDF holds the week in brief, the main developments by category, and possible connections. A connection must rest on at least two different stories and name the fact they share. When there is none, the section is left out. ChinaLens cannot check that the fact is right, so read the sources.
+- The PDF holds a TL;DR in short lines, the main developments by category, and possible connections. A connection must rest on at least two different stories and name the fact they share. When there is none, the section is left out. ChinaLens cannot check that the fact is right, so read the sources.
 - The names of the sources in the PDF are links to the original articles.
 - It is made from the points of the daily summaries. A day without a summary gives its 12 strongest stories instead.
 - ChinaLens does not send the PDF to anyone. Download it and share it yourself.

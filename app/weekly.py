@@ -144,7 +144,9 @@ Task: pick the main developments of the week from the input, at most {DEVELOPMEN
 Put reports of the same event into one development. Write 1 to 3 sentences for each, and why it matters only if the input says so.
 In story_ids give the numbers from "stories" of every line you used."""
 BRIEF = RULES + """
-Task: write "the week in brief" from these developments: 3 to 5 sentences on what mattered most. Name the events; do not speak of trends the input does not state."""
+Task: in tldr give the 5 to 8 events of the week that mattered most, the most important first. Give fewer if the input has fewer.
+Each is one short line of at most 15 words that says who did what. One event in each line. Leave out side details.
+Name the events; do not speak of trends the input does not state. No numbering."""
 CONNECT = RULES + f"""
 Task: decide whether any of these developments are connected.
 Most weeks have no connection worth reporting, and an empty list is a good answer. Never force one.
@@ -165,7 +167,7 @@ def items(**kinds):
 
 TEXT, IDS = {"type": "string"}, {"type": "array", "items": {"type": "integer"}}
 DEVELOP_FORM = fields(developments=items(text=TEXT, story_ids=IDS))
-BRIEF_FORM = fields(brief=TEXT)
+BRIEF_FORM = fields(tldr={"type": "array", "items": TEXT})
 CONNECT_FORM = fields(connections=items(text=TEXT, shared_fact=TEXT, label={"type": "string", "enum": list(LABELS)}, story_ids=IDS))
 
 
@@ -249,10 +251,19 @@ def connections(answer, found):
 def sources(ids, every=False):
     """(name, address) of the original articles: one for each story first, the most official ones in front.
     every: an outlet that is behind two of the stories is linked twice, because both are evidence."""
-    rows = db.q("""SELECT * FROM (SELECT coalesce(a.outlet, y.name) AS name, coalesce(nullif(a.link, ''), a.url) AS link, array_position(%s::text[], y.kind) AS kind,
+    return pick(pages(ids), ids, every)
+
+
+def pages(ids):
+    """The articles of these stories, in the order they are linked."""
+    return db.q("""SELECT * FROM (SELECT coalesce(a.outlet, y.name) AS name, coalesce(nullif(a.link, ''), a.url) AS link, array_position(%s::text[], y.kind) AS kind,
                           a.story_id, a.id, a.body = '' AS empty, row_number() OVER (PARTITION BY a.story_id ORDER BY a.body = '', array_position(%s::text[], y.kind), a.id) AS place
                    FROM articles a JOIN sources y ON y.id = a.source_id WHERE a.story_id = ANY(%s)) x
                    WHERE link ~* '^https?://' ORDER BY place, kind, empty, id""", (OFFICIAL, OFFICIAL, ids))
+
+
+def pick(rows, ids, every=False):
+    rows = [r for r in rows if r["story_id"] in ids]
     out, times = [], collections.Counter()
     for r in rows:
         name = outlet(r["name"])
@@ -289,7 +300,8 @@ def advance(w):
     elif not done:  # every story was removed while the report was being made
         return publish(w, {"brief": "", "developments": [], "connections": []})
     elif "brief" not in draft:
-        brief = tidy(ask(draft, BRIEF, [line(x) for x in done], BRIEF_FORM, 1200).get("brief"))
+        given = ask(draft, BRIEF, [line(x) for x in done], BRIEF_FORM, 1200).get("tldr")
+        brief = "\n".join([x for x in map(tidy, given if isinstance(given, list) else []) if x][:8])
         if not brief:
             raise groq.BadReply("the brief was empty")
         draft["brief"] = brief

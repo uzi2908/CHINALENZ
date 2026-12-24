@@ -289,6 +289,19 @@ def export_report(ext: str, request: Request = Depends(user), day: str = "", cat
                                       len(x["stories"]) >= 400), name, "application/pdf")
 
 
+@app.get("/summary/{day}.pdf")
+def summary_file(day: str, request: Request = Depends(user)):
+    if not exporter.available():
+        raise HTTPException(503, "The PDF font is missing. Run models/get.py, or build the Docker image again.")
+    try:
+        found = summary.pdf_of(dt.date.fromisoformat(day))
+    except ValueError:
+        found = None
+    if not found:
+        raise HTTPException(404)
+    return download(found, f"chinalens-summary-{dt.date.fromisoformat(day)}.pdf", "application/pdf")
+
+
 def load_story(sid):
     s = db.one("SELECT * FROM stories WHERE id = %s", (sid,))
     if not s:

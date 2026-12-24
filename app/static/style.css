@@ -190,8 +190,8 @@ textarea{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var
 .catlist{max-width:52rem}.catlist th[scope=row]{font-size:.95rem;font-weight:400;color:var(--ink);overflow-wrap:anywhere}.catlist .acts,.catlist td.muted{padding-left:2rem}
 /* Daily summary on the Report page */
 .daily{border-top:2px solid var(--ink);border-bottom:1px solid var(--line);padding:1rem 0;margin:0 0 2rem;overflow-wrap:anywhere}
-.daily h2{margin:0 0 .5rem}.daily h3{margin:1.25rem 0 .25rem}.daily details{margin:.75rem 0}
-.daily ul{margin:0;padding-left:1.25rem;max-width:46rem}.daily li{margin:.45rem 0}
-@media print{.daily details::details-content{content-visibility:visible;height:auto}.daily summary{display:none}}
+.daily .top{display:flex;flex-wrap:wrap;gap:.5rem 1rem;justify-content:space-between;align-items:center;margin:0 0 .5rem}.daily h2{margin:0}.daily h3{margin:1.25rem 0 .25rem}.daily details{margin:.75rem 0}
+.daily ol{margin:0;padding-left:2.5rem;max-width:47rem}.daily li::marker{color:var(--mute);font-variant-numeric:tabular-nums}.daily li{margin:.45rem 0}.daily .from{font-size:.9rem}
+@media print{.daily details::details-content{content-visibility:visible;height:auto}.daily summary,.daily .button{display:none}}
 /* Weekly page */
 .week{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.5rem 2rem;padding:1rem 0;border-bottom:1px solid var(--line)}.week>div{flex:1 1 20rem}

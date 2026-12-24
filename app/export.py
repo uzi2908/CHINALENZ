@@ -212,6 +212,13 @@ def _with_links(p, text, links, size=10.5):
     p.ln(size * 0.52)
 
 
+def _tldr(p, lines):
+    """What happened, in short numbered lines. An older weekly report has one paragraph instead."""
+    p.line_of("TL;DR", 13.5, "B", gap=1.5)
+    for n, text in enumerate(lines, 1):
+        p.line_of(f"{n}. {text}" if len(lines) > 1 else text, 10.5, gap=1.2)
+
+
 def _height(p, x):
     """Room for one entry, so that it stays in one piece."""
     p.set_font("Noto", "", 10.5)
@@ -226,8 +233,7 @@ def weekly_pdf(start, finish, brief, groups, connections):
         p = Pdf(f"Weekly summary: {period(start, finish)}")
         p.line_of(p.name, 15, "B", gap=4)
         if brief:
-            p.line_of("The week in brief", 13.5, "B", gap=1.5)
-            p.paragraphs(brief)
+            _tldr(p, brief.split("\n"))
         if groups:
             _section(p, "Main developments", 13.5, 26 + _height(p, groups[0][1][0]))
         for name, found in groups:
@@ -249,6 +255,25 @@ def weekly_pdf(start, finish, brief, groups, connections):
                 _with_links(p, x["text"], x["sources"])
                 p.ln(0.8)
                 p.line_of(f"Shared fact: {x['shared_fact']}", 9.5, color=MUTE, gap=3.5)
+        return bytes(p.output())
+
+
+def daily_pdf(d, brief, groups):
+    """brief: short lines. groups: (category name, numbered points with text and sources)."""
+    with _one_at_a_time:
+        p = Pdf(f"Daily summary: {day(d)}")
+        p.line_of(p.name, 15, "B", gap=4)
+        if brief:
+            _tldr(p, brief)
+            _section(p, "Full summary", 13.5, 40)
+        for name, found in groups:
+            _section(p, name, 11.5, 10 + _height(p, found[0]))
+            p.rule()
+            for x in found:
+                if p.will_page_break(_height(p, x)):
+                    p.add_page()
+                _with_links(p, x["text"], x["sources"])
+                p.ln(2.5)
         return bytes(p.output())
 
 

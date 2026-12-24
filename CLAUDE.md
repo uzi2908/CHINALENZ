@@ -21,7 +21,7 @@ The owner wants software that, every day, collects open-source news about China,
 | Groq writes the daily summary and the weekly report (agreed on 24 December 2026) | The owner asked for them, and accepted that article text goes to Groq, an outside service. Everything else still works with `GROQ_API_KEY` empty |
 | Summaries are specific and never force a connection | The owner wants plain English that is not vague. Points must cite their stories, and the connections section is left out when there are none |
 | No "AI-written" label on the summaries | The owner's wish |
-| Links to the sources of a summary appear only in the weekly PDF, behind the names of the outlets | The owner asked for this. The daily summary and the Weekly page show no links to articles |
+| Summaries start with TL;DR: 5 to 8 short numbered lines. The full summary follows, with numbered points and outlet names as links, on the Report page and in the PDFs. Nothing else is added | The owner found a paragraph too cluttered (24 December 2026). Numbers show how far one has read |
 | Every message about Groq trouble ends with "Contact Ujjwal <3" and never shows a raw error | The owner's wish |
 | Sending the weekly PDF by WhatsApp or Telegram is on hold | The owner has not chosen between them. The PDF is saved in the `weekly` table, so either can be added later |
 | Categories are kept in the database and edited on the Categories page | The owner wants to add more. Removing one moves its keywords and stories to another; nothing is deleted |
@@ -122,11 +122,11 @@ python -m venv .venv
 docker rm -f osint-test-db
 ```
 
-Expected: 197 passed. The tests use that database by default and make no downloads.
+Expected: 202 passed. The tests use that database by default and make no downloads.
 
 ## What is proven
 
-- All 197 tests pass.
+- All 202 tests pass.
 - Two full live runs with the dashboard and worker started by `app/start.py`, on a cloud machine. The first took about 5.5 minutes and gave 52 stories, most of them on topic. The second saved no page twice.
 - Read directly: Global Times, China Daily, Foreign Ministry (English), Xinhua (English China page), USNI News (headlines only).
 - Read through RSSHub: Huanqiu Military and the People's Daily newspaper.

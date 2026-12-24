@@ -137,7 +137,7 @@ CREATE INDEX IF NOT EXISTS groq_calls_at ON groq_calls (at);
 CREATE TABLE IF NOT EXISTS summaries (   -- one per day, by the day stories were first seen (as on the Report page)
   day date PRIMARY KEY,
   state text NOT NULL DEFAULT 'writing', -- writing | waiting | done
-  brief text NOT NULL DEFAULT '',        -- the day in a few sentences
+  brief text NOT NULL DEFAULT '',        -- the TL;DR, one short line for each event
   points jsonb NOT NULL DEFAULT '[]',    -- [{"category": key, "text": "...", "story_ids": [1, 2]}]
   updated_at timestamptz NOT NULL DEFAULT now()
 );
@@ -148,6 +148,8 @@ CREATE TABLE IF NOT EXISTS summary_reads ( -- progress: which stories were read,
   at timestamptz NOT NULL DEFAULT now()
 );
 ALTER TABLE summaries ADD COLUMN IF NOT EXISTS brief_points int[] NOT NULL DEFAULT '{}';  -- the points the brief was made from, by place in the list
+ALTER TABLE summaries ADD COLUMN IF NOT EXISTS brief_style int NOT NULL DEFAULT 1;  -- 1 a paragraph, 2 short lines. Recent paragraphs are written again
+ALTER TABLE summaries ADD COLUMN IF NOT EXISTS brief_tries int NOT NULL DEFAULT 0;  -- failed tries since the last good brief
 ALTER TABLE stories ADD COLUMN IF NOT EXISTS summary_tries int NOT NULL DEFAULT 0;
 CREATE TABLE IF NOT EXISTS weekly (
   start date PRIMARY KEY,                -- a Monday
