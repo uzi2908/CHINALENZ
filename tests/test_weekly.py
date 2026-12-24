@@ -289,7 +289,21 @@ def test_pdf_holds_only_the_summary(site, ai):
     ai.connections = [{"text": "Both name the Shandong.", "shared_fact": "the carrier Shandong", "label": "well supported", "story_ids": [a, b]}]
     make()
     words, more = read(row()["pdf"])
-    assert "Possible connections Well supported Both name the Shandong." in words and "Shared fact: the carrier Shandong" in words and len(more) > len(links)
+    assert "Possible connections Well supported 1. Both name the Shandong." in words and "1. The ministry" in words and "2. The carrier trained." in words and "Shared fact: the carrier Shandong" in words and len(more) > len(links)
+
+
+@pytest.mark.skipif(not export.available(), reason="the font is not in models/ (run models/get.py)")
+def test_a_saved_report_gets_the_new_layout_without_groq(site, ai):
+    a = story("Alpha")
+    points(START, ("pla", "The navy sailed.", [a]))
+    make()
+    asked, finished = len(ai.asked), row()["finished_at"]
+    db.q("UPDATE weekly SET pdf = 'old', pdf_layout = 1")
+    weekly.step()
+    assert "1. The navy sailed." in read(row()["pdf"])[0] and len(ai.asked) == asked and row()["finished_at"] == finished
+    db.q("UPDATE weekly SET pdf = 'kept', pdf_layout = 1, report = report - 'developments'")  # cannot be made: the old file stays
+    weekly.step()
+    assert bytes(row()["pdf"]) == b"kept" and row()["pdf_layout"] == weekly.LAYOUT
 
 
 def test_outlet_names():
@@ -303,8 +317,8 @@ def test_outlet_names():
 def test_source_names_are_not_split_at_the_end_of_a_line():
     from pypdf import PdfReader
     day = dt.date(2026, 12, 14)
-    for n in range(60, 100):  # the names start at every place on the line
-        entry = {"date": day, "text": "a " * n + "end.", "sources": [("Globaltimes", "https://e.cn/1"), ("Chinadaily", "https://e.cn/2")]}
+    for n in range(240):  # the names start at every place on the line
+        entry = {"date": day, "text": "a " * (60 + n // 6) + "i" * (n % 6) + " end.", "sources": [("Globaltimes", "https://e.cn/1"), ("Chinadaily", "https://e.cn/2")]}
         text = PdfReader(io.BytesIO(export.weekly_pdf(day, day, "", [("PLA", [entry])], []))).pages[0].extract_text()
         assert "Globaltimes" in text and "Chinadaily" in text, n
 

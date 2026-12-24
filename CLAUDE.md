@@ -123,11 +123,11 @@ python -m venv .venv
 docker rm -f osint-test-db
 ```
 
-Expected: 202 passed. The tests use that database by default and make no downloads.
+Expected: 203 passed. The tests use that database by default and make no downloads.
 
 ## What is proven
 
-- All 202 tests pass.
+- All 203 tests pass.
 - Two full live runs with the dashboard and worker started by `app/start.py`, on a cloud machine. The first took about 5.5 minutes and gave 52 stories, most of them on topic. The second saved no page twice.
 - Read directly: Global Times, China Daily, Foreign Ministry (English), Xinhua (English China page), USNI News (headlines only).
 - Read through RSSHub: Huanqiu Military and the People's Daily newspaper.

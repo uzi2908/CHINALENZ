@@ -162,4 +162,5 @@ CREATE TABLE IF NOT EXISTS weekly (
   requested_at timestamptz NOT NULL DEFAULT now(),
   finished_at timestamptz
 );
+ALTER TABLE weekly ADD COLUMN IF NOT EXISTS pdf_layout int NOT NULL DEFAULT 1;  -- an older layout is made again from the saved report
 ALTER TABLE weekly ADD COLUMN IF NOT EXISTS draft jsonb;  -- the work so far on a newer one, so it resumes where it stopped

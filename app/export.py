@@ -2,6 +2,7 @@
 import datetime as dt
 import functools
 import io
+import itertools
 import pathlib
 import threading
 import unicodedata
@@ -205,7 +206,7 @@ def _with_links(p, text, links, size=10.5):
         p.set_font("Noto", "U", size)
         p.set_text_color(*LINK)
         name = printable(name).strip() or "Source"
-        if p.get_x() + p.get_string_width(name.split()[0]) + 1 > p.w - p.r_margin:
+        if p.get_x() + p.get_string_width(name.split()[0]) + 2 * p.c_margin + 0.1 > p.w - p.r_margin:
             p.ln(size * 0.52)  # otherwise write() splits the first word at the end of a line
         p.write(size * 0.52, name, link=url)
     p.set_font("Noto", "", size)
@@ -229,6 +230,10 @@ def _height(p, x):
 
 def weekly_pdf(start, finish, brief, groups, connections):
     """groups: (category name, developments with date, text and sources). Empty parts are left out by the caller or here."""
+    # Numbered through all categories, so a reader knows how far they are
+    count = itertools.count(1)
+    groups = [(name, [{**x, "text": f"{next(count)}. {x['text']}"} for x in found]) for name, found in groups]
+    connections = [{**x, "text": f"{n}. {x['text']}"} for n, x in enumerate(connections, 1)]
     with _one_at_a_time:
         p = Pdf(f"Weekly summary: {period(start, finish)}")
         p.line_of(p.name, 15, "B", gap=4)

@@ -11,6 +11,7 @@ log = logging.getLogger("weekly")
 OPEN = ("queued", "writing", "waiting")
 RETRIES = 2          # after the first try, for each piece of work
 STORIES_PER_DAY = 12  # for days without a daily summary
+LAYOUT = 2           # raise it after changing weekly_pdf(): saved reports then get a new PDF, without Groq
 SOURCES = 4          # links after one development or connection
 DEVELOPMENTS, CONNECTIONS = 8, 5  # most per request
 LABELS = ("possible", "well supported")
@@ -325,8 +326,8 @@ def publish(w, report):
         pdf = make_pdf(w["start"], w["finish"], report)
     elif report["developments"] and w["has_pdf"]:
         raise RuntimeError("the PDF font is missing, so the earlier PDF is kept")
-    db.q("""UPDATE weekly SET state = 'done', report = %s, pdf = %s, draft = NULL, attempts = 0, finished_at = now() WHERE start = %s""",
-         (json.dumps(report), pdf, w["start"]))
+    db.q("""UPDATE weekly SET state = 'done', report = %s, pdf = %s, pdf_layout = %s, draft = NULL, attempts = 0, finished_at = now() WHERE start = %s""",
+         (json.dumps(report), pdf, LAYOUT, w["start"]))
 
 
 def make_pdf(start, finish, report):
@@ -339,9 +340,24 @@ def make_pdf(start, finish, report):
     return export.weekly_pdf(start, finish, report["brief"], groups, [{**x, "sources": sources(x["story_ids"], every=True)} for x in report["connections"]])
 
 
+def refresh_pdf():
+    """Give one saved report with an older layout a new PDF. The old one stays if that fails."""
+    if not export.available():
+        return
+    r = db.one("""UPDATE weekly SET pdf_layout = %s WHERE start = (SELECT start FROM weekly WHERE pdf IS NOT NULL AND report IS NOT NULL AND pdf_layout < %s
+                  ORDER BY start DESC LIMIT 1) RETURNING start, report""", (LAYOUT, LAYOUT))
+    if r:
+        try:
+            pdf = make_pdf(r["start"], dt.date.fromisoformat(r["report"]["finish"]), r["report"])
+            db.q("UPDATE weekly SET pdf = %s WHERE start = %s", (pdf, r["start"]))
+        except Exception:
+            log.exception("new PDF for the week of %s", r["start"])
+
+
 def step():
     """Do one piece of work. True when there may be more to do at once."""
     db.load_categories()
+    refresh_pdf()
     queue_due()
     # Also takes up work that a restart cut off
     w = db.one("""UPDATE weekly SET state = 'writing' WHERE start = (SELECT start FROM weekly WHERE state = ANY(%s) ORDER BY requested_at LIMIT 1)
