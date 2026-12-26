@@ -58,7 +58,7 @@ def site(fake):
 _n = iter(range(1, 10**6))
 
 
-def story(title="PLA holds drill", strong=0, supporting=0, ago=0, body="", category="pla", lang="en", status="relevant"):
+def story(title="PLA holds drill", strong=0, supporting=0, ago=0, body="", category="military", lang="en", status="relevant"):
     when = dt.datetime.combine(summary.today() - dt.timedelta(days=ago), dt.time(12), config.TIMEZONE)
     sid = db.one("INSERT INTO stories (status, category, first_seen) VALUES (%s, %s, %s) RETURNING id", (status, category, when))["id"]
     ids = [r["id"] for w, n in ((2, strong), (1, supporting)) for r in
@@ -90,7 +90,7 @@ def test_order_and_days(fake):
     ancient = story(ago=8, strong=9)
     work()
     assert fake.asked == [[most, both, strong, weak], [old_strong], [old_weak]]
-    assert [p["story_ids"] for p in day()["points"]] == [[most], [both], [strong], [weak]] and day()["points"][0]["category"] == "pla"
+    assert [p["story_ids"] for p in day()["points"]] == [[most], [both], [strong], [weak]] and day()["points"][0]["category"] == "military"
     assert {day(n)["state"] for n in (0, 1, 2)} == {"done"} and day(2)["points"][0]["story_ids"] == [old_strong]
     assert ancient not in outcomes() and len(fake.briefs) == 3 and day()["brief"] == "Brief number 1."
     assert not summary.step() and len(fake.asked) == 3  # finished: nothing is asked again
@@ -132,12 +132,12 @@ def test_does_not_wait_for_ever(fake, monkeypatch, change):
 
 
 def test_answers_are_checked(fake):
-    a, b = story("PLA drill", body="It sent 1,000 troops."), story("Ship launched", category="weapons")
+    a, b = story("PLA drill", body="It sent 1,000 troops."), story("Ship launched", category="technological")
     fake.replies = [lambda ids: {"points": [
         {"text": f"Real one,\n with 1000\u202ftroops (stories {b}, {a}).", "story_ids": [999999, b, a, b]}, {"text": "Invented source.", "story_ids": [999999]},
         {"text": " ", "story_ids": [a]}, {"text": "No source.", "story_ids": []}, {"text": "The PLA sent 4,500 troops.", "story_ids": [a]}, "nonsense", {"text": 5, "story_ids": None}]}]
     work()
-    assert day()["points"] == [{"category": "weapons", "text": "Real one, with 1000 troops.", "story_ids": [b, a]}]
+    assert day()["points"] == [{"category": "technological", "text": "Real one, with 1000 troops.", "story_ids": [b, a]}]
 
 
 def test_a_story_the_answer_passed_over_is_tried_once_more(fake):
@@ -258,15 +258,15 @@ def section(page):
 
 
 def test_page(site, fake, monkeypatch):
-    a, b = story(strong=1), story("Launch", category="weapons")
+    a, b = story(strong=1), story("Launch", category="technological")
     assert "There is no summary for" in section(site.get("/").text)
     fake.replies = [lambda ids: {"points": [{"text": "<b>Bold</b> & <script>x</script>", "story_ids": [a]}, {"text": "A ship was launched.", "story_ids": [b]}]}]
     work()
     s = section(site.get("/").text)
     assert "&lt;b&gt;Bold&lt;/b&gt; &amp; &lt;script&gt;" in s and "<script" not in s and "<b>" not in s
-    assert s.index("Brief number 1.") < s.index("<h3>PLA forces</h3>") < s.index("<h3>Weapons and technology</h3>") and [x for x in re.findall(r'<a [^>]*href="([^"]*)', s) if not x.startswith("https://e.cn/")] in ([], [f"/summary/{summary.today()}.pdf"]) and "style=" not in s
+    assert s.index("Brief number 1.") < s.index("<h3>Military</h3>") < s.index("<h3>Technological</h3>") and [x for x in re.findall(r'<a [^>]*href="([^"]*)', s) if not x.startswith("https://e.cn/")] in ([], [f"/summary/{summary.today()}.pdf"]) and "style=" not in s
     assert "Covers" not in s and "Full summary (2 points)" in s and s.count('href="https://e.cn/') == 2 and "There is no summary" not in s and "<details>" in s
-    for query in ("category=pla", "text=PLA", "kind=press", "source=1", "view=rejected", "day=all"):
+    for query in ("category=military", "text=PLA", "kind=press", "source=1", "view=rejected", "day=all"):
         assert not section(site.get("/?" + query).text), query
     db.save_setting("groq_note", "key")
     notice = "Groq did not accept GROQ_API_KEY"
@@ -284,10 +284,10 @@ def test_a_changed_story_leaves_the_page(site, fake):
     work()
     assert len(fake.briefs) == 1  # not for every click
     db.q("UPDATE summaries SET updated_at = now() - interval '1 hour'")
-    db.q("UPDATE stories SET category = 'taiwan' WHERE id = %s", (b,))
+    db.q("UPDATE stories SET category = 'internal-security' WHERE id = %s", (b,))
     work()
     s = section(site.get("/").text)
-    assert "Brief number 2." in s and "<h3>Taiwan Strait</h3>" in s and name(a) not in fake.briefs[1]
+    assert "Brief number 2." in s and "<h3>Internal Security</h3>" in s and name(a) not in fake.briefs[1]
     db.q("DELETE FROM stories WHERE id = %s", (b,))
     story("New")
     assert "There is no summary" in section(site.get("/").text)
@@ -324,7 +324,7 @@ def test_a_failed_brief_is_tried_again(fake, monkeypatch):
 
 
 def test_short_lines():
-    sources = "- PLA forces: The U.S. Navy tracked 40 jets."
+    sources = "- Military: The U.S. Navy tracked 40 jets."
     answer = {"tldr": ["1. The U.S. Navy tracked 40 jets.", "China flew 99 bombers.", " ", 5, "- Nobody was hurt."]}
     assert summary.short_lines(answer, sources) == ["The U.S. Navy tracked 40 jets.", "Nobody was hurt."]  # 99 is in no point
     assert summary.short_lines({"tldr": "x"}, sources) == summary.short_lines({}, sources) == summary.as_lines("") == []
@@ -343,7 +343,7 @@ def test_an_old_paragraph_becomes_short_lines(site, fake):
 
 
 def test_points_are_numbered_through(site, fake):
-    for category in ("pla", "pla", "taiwan"):
+    for category in ("military", "military", "internal-security"):
         story(category=category)
     work()
     assert re.findall(r'<ol start="(\d+)">', section(site.get("/").text)) == ["1", "3"]
@@ -353,7 +353,7 @@ def test_points_are_numbered_through(site, fake):
 def test_pdf(site, fake):
     path = f"/summary/{summary.today()}.pdf"
     assert site.get(path).status_code == 404 and site.get("/summary/junk.pdf").status_code == 404
-    story(), story(category="taiwan")
+    story(), story(category="internal-security")
     work()
     assert "Download summary as PDF" in section(site.get("/").text)
     r = site.get(path)

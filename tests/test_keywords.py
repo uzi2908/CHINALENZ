@@ -1,5 +1,6 @@
 """The Keywords page: pages, filters, letters, pasting many and changing several."""
 import re
+from html import escape
 
 import pytest
 from fastapi.testclient import TestClient
@@ -24,10 +25,10 @@ def terms(html):
 def test_sign_in_and_csrf(fresh):  # noqa: F811
     with TestClient(web.app) as c:
         for path in ("/keywords", "/keywords-many", "/keywords-change"):
-            assert c.post(path, data={"category": "pla"}, follow_redirects=False).headers["location"] == "/login"
+            assert c.post(path, data={"category": "military"}, follow_redirects=False).headers["location"] == "/login"
         c.post("/login", data={"username": "tester", "password": "test-password-1"})
         for path in ("/keywords", "/keywords-many", "/keywords-change"):
-            assert c.post(path, data={"category": "pla", "csrf": "bad"}).status_code == 403
+            assert c.post(path, data={"category": "military", "csrf": "bad"}).status_code == 403
 
 
 def test_pages_hold_every_keyword_once(site):
@@ -42,7 +43,8 @@ def test_pages_hold_every_keyword_once(site):
         page += 1
     total = db.one("SELECT count(*) AS n FROM keywords")["n"]
     assert len(seen) == len(set(seen)) == total and page == -(-total // 50)
-    last = terms(site.get("/keywords?page=14").text)
+    shown = db.one("SELECT count(*) AS n FROM keywords WHERE enabled")["n"]
+    last = terms(site.get(f"/keywords?page={-(-shown // 50)}").text)
     for junk in ("0", "-1", "x", "²", "99999", "9" * 40, ""):
         r = site.get("/keywords", params={"page": junk})
         assert r.status_code == 200 and terms(r.text)
@@ -60,7 +62,7 @@ def test_page_numbers():
 
 
 def test_filters_and_category_counts(site):
-    db.q("INSERT INTO keywords (en, zh, category, weight) VALUES ('100% ready', '百分百', 'pla', 1), ('under_score', '下划线', 'scs', 2)")
+    db.q("INSERT INTO keywords (en, zh, category, weight) VALUES ('100% ready', '百分百', 'military', 1), ('under_score', '下划线', 'internal-security', 2)")
     assert terms(site.get("/keywords", params={"text": "%"}).text) == ["100% ready"]
     assert terms(site.get("/keywords", params={"text": "_"}).text) == ["under_score"]
     assert terms(site.get("/keywords", params={"text": "下划"}).text) == ["under_score"]
@@ -69,11 +71,11 @@ def test_filters_and_category_counts(site):
         html = site.get("/keywords", params=query).text
         for c, name in config.KEYWORD_CATEGORIES.items():
             n = db.one(f"SELECT count(*) AS n FROM keywords WHERE category = %s AND {where}", (c,))["n"]
-            assert f">{name} ({n})</option>" in html
+            assert f">{escape(name)} ({n})</option>" in html
         n = db.one(f"SELECT count(*) AS n FROM keywords WHERE {where}", None if "%%" not in where else ())["n"]
         assert f">All categories ({n})</option>" in html
-    page = site.get("/keywords?category=scs").text
-    assert '<option value="scs" selected>South and East China Seas (' in page and "Clear all filters" in page
+    page = site.get("/keywords?category=internal-security").text
+    assert '<option value="internal-security" selected>Internal Security (' in page and "Clear all filters" in page
     assert "Clear all filters" not in site.get("/keywords").text
 
 
@@ -92,18 +94,18 @@ def test_letters_lead_to_the_right_page(site):
 def test_paste_many(site):
     lines = "english, chinese\nquay crane test, 码头吊机\n海警试验，coast guard test\ntabbed\t制表\nsemi; 分号\nno chinese\n" \
             "PLA, 解放军\n只有中文\na, b, c\n\nquay crane test, 重复\n"
-    r = site.submit("/keywords-many", lines=lines, category="scs", weight="1", back="category=scs&page=1")
+    r = site.submit("/keywords-many", lines=lines, category="internal-security", weight="1", back="category=internal-security&page=1")
     assert "5 added, 2 already there, 2 not readable" in r.text and "只有中文" in r.text and "a, b, c" in r.text
     got = {k["en"]: k for k in db.q("SELECT * FROM keywords WHERE origin = 'added'")}
     assert got["coast guard test"]["zh"] == "海警试验" and got["quay crane test"]["zh"] == "码头吊机" and got["no chinese"]["zh"] == ""
-    assert {(k["category"], k["weight"], k["enabled"]) for k in got.values()} == {("scs", 1, True)}
-    assert "category=scs" in str(r.url)
+    assert {(k["category"], k["weight"], k["enabled"]) for k in got.values()} == {("internal-security", 1, True)}
+    assert "category=internal-security" in str(r.url)
     big = "\n".join(f"bulk term {i}, 批量词{i}" for i in range(3000))
-    assert "3000 added, 0 already there, 0 not readable" in site.submit("/keywords-many", lines=big, category="pla", weight="2").text
-    assert "0 added, 3000 already there" in site.submit("/keywords-many", lines=big, category="pla", weight="2").text
+    assert "3000 added, 0 already there, 0 not readable" in site.submit("/keywords-many", lines=big, category="military", weight="2").text
+    assert "0 added, 3000 already there" in site.submit("/keywords-many", lines=big, category="military", weight="2").text
     noise = "\n".join("字" * 500 for _ in range(200))  # the message must still fit in the cookie
-    assert "200 not readable" in site.submit("/keywords-many", lines=noise, category="pla", weight="2").text
-    assert "Paste at least one" in site.submit("/keywords-many", lines=" \n", category="pla").text
+    assert "200 not readable" in site.submit("/keywords-many", lines=noise, category="military", weight="2").text
+    assert "Paste at least one" in site.submit("/keywords-many", lines=" \n", category="military").text
 
 
 def test_change_several(site):
@@ -118,8 +120,8 @@ def test_change_several(site):
     assert "3 keywords turned off" in r.text and str(r.url).endswith("/keywords?text=a&page=2#list") and look("enabled") == {False}
     site.submit("/keywords-change", ids=ids, todo="on")
     site.submit("/keywords-change", ids=ids, todo="weight:0")
-    site.submit("/keywords-change", ids=ids, todo="category:border")
-    assert (look("enabled"), look("weight"), look("category")) == ({True}, {0}, {"border"})
+    site.submit("/keywords-change", ids=ids, todo="category:infrastructure")
+    assert (look("enabled"), look("weight"), look("category")) == ({True}, {0}, {"infrastructure"})
     r = site.submit("/keywords-change", ids=ids, todo="delete", back=here)
     assert "Delete 3 keywords?" in r.text and len(look("id")) == 3  # nothing is deleted before confirming
     assert 'href="/keywords?text=a&amp;page=2#list"' in r.text
@@ -131,14 +133,15 @@ def test_change_several(site):
 
 
 def test_saving_returns_to_the_same_place(site):
-    row = db.one("SELECT * FROM keywords WHERE enabled AND category = 'weapons' ORDER BY lower(en) DESC LIMIT 1")
-    r = site.submit("/keywords", id=row["id"], en=row["en"], zh=row["zh"], category="weapons", weight="1", back="category=weapons")
-    assert r.url.query == b"category=weapons&page=3" and r.url.fragment == f"k{row['id']}" and f'id="k{row["id"]}"' in r.text
-    page = site.get(f"/keywords?category=weapons&page=2&edit={row['id']}").text
+    row = db.one("SELECT * FROM keywords WHERE enabled AND category = 'military' ORDER BY lower(en) DESC LIMIT 1")
+    last = -(-db.one("SELECT count(*) AS n FROM keywords WHERE enabled AND category = 'military'")["n"] // 50)
+    r = site.submit("/keywords", id=row["id"], en=row["en"], zh=row["zh"], category="military", weight="1", back="category=military")
+    assert last > 2 and r.url.query == f"category=military&page={last}".encode() and r.url.fragment == f"k{row['id']}" and f'id="k{row["id"]}"' in r.text
+    page = site.get(f"/keywords?category=military&page=2&edit={row['id']}").text
     form = page[page.index("Edit keyword"):page.index('class="filters"')]  # open, above the filters and the table
     assert f'name="id" value="{row["id"]}"' in form and "Save changes" in form
-    assert re.search(rf'href="/keywords\?category=weapons&amp;page=2#k{row["id"]}">Cancel</a>', form)
-    assert 'name="back" value="category=weapons&amp;page=2"' in page
+    assert re.search(rf'href="/keywords\?category=military&amp;page=2#k{row["id"]}">Cancel</a>', form)
+    assert 'name="back" value="category=military&amp;page=2"' in page
     for evil in ("https://evil.example/", "//evil.example", "next=//evil.example&page=2", "page=1%0d%0aSet-Cookie:x=1", "text=" + "x" * 5000):
         r = site.post("/keywords-change", data={"csrf": site.token, "back": evil}, follow_redirects=False)
         assert re.fullmatch(r"/keywords(\?[\w=&%+.-]*)?#list", r.headers["location"]) and "evil" not in r.headers["location"]
@@ -168,29 +171,29 @@ two in one, 中文一/中文二
 
 def test_keyword_that_is_turned_off_is_shown(site):
     row = db.one("SELECT * FROM keywords WHERE NOT enabled ORDER BY id LIMIT 1")
-    r = site.submit("/keywords", en=row["en"].upper(), category="pla")
+    r = site.submit("/keywords", en=row["en"].upper(), category="military")
     assert "already in the list, but turned off" in r.text and f'id="k{row["id"]}"' in r.text and r.url.fragment == f"k{row['id']}"
-    assert "1 of those already there is turned off" in site.submit("/keywords-many", lines=row["en"], category="pla").text
+    assert "1 of those already there is turned off" in site.submit("/keywords-many", lines=row["en"], category="military").text
     page = site.get("/keywords", params={"text": row["en"], "category": row["category"]}).text
     assert terms(page) or "hidden by the" in page
-    db.q("INSERT INTO keywords (en, zh, category, enabled) VALUES ('quite unique', '', 'pla', false)")
+    db.q("INSERT INTO keywords (en, zh, category, enabled) VALUES ('quite unique', '', 'military', false)")
     assert "1 more is hidden by the" in site.get("/keywords?text=quite+unique").text
 
 
 def test_single_form_and_files_with_odd_content(site):
-    assert "holds Chinese text" in site.submit("/keywords", en="海警", category="pla").text
-    assert "has been deleted" in site.submit("/keywords", id=987654, en="gone", category="pla").text
-    assert "Added" in site.submit("/keywords", en="nul\0 term", category="pla").text and db.one("SELECT 1 FROM keywords WHERE en = 'nul term'")
-    assert "too much text" in site.submit("/keywords-many", lines="x, y\n" * 300_000, category="pla").text
-    db.q("INSERT INTO keywords (en, zh, category, ignore) VALUES (%s, '', 'pla', '-dash|x'), ('=sum', '', 'pla', %s)", ("'quoted", "'y"))
+    assert "holds Chinese text" in site.submit("/keywords", en="海警", category="military").text
+    assert "has been deleted" in site.submit("/keywords", id=987654, en="gone", category="military").text
+    assert "Added" in site.submit("/keywords", en="nul\0 term", category="military").text and db.one("SELECT 1 FROM keywords WHERE en = 'nul term'")
+    assert "too much text" in site.submit("/keywords-many", lines="x, y\n" * 300_000, category="military").text
+    db.q("INSERT INTO keywords (en, zh, category, ignore) VALUES (%s, '', 'military', '-dash|x'), ('=sum', '', 'military', %s)", ("'quoted", "'y"))
     everything = lambda: db.q("SELECT en, zh, category, weight, enabled, coalesce(ignore, '') AS ignore FROM keywords ORDER BY lower(en)")
     before, exported = everything(), site.get("/keywords.csv").content
     send = lambda data: site.post("/keywords-import", data={"csrf": site.token}, files={"file": ("k.csv", data)}).text
     assert "rows skipped" not in send(exported) and everything() == before
     assert "over 2 MB" in send(b"english,category\n" + b"x" * 2_000_000)
-    assert "must name the columns" in send(b"term,group\nx,pla\n")
-    name = config.KEYWORD_CATEGORIES["pla"]
-    assert "1 keywords added" in send(f"English,Category\nnew one,{name}\n".encode()) and db.one("SELECT category FROM keywords WHERE en = 'new one'")["category"] == "pla"
+    assert "must name the columns" in send(b"term,group\nx,military\n")
+    name = config.KEYWORD_CATEGORIES["military"]
+    assert "1 keywords added" in send(f"English,Category\nnew one,{name}\n".encode()) and db.one("SELECT category FROM keywords WHERE en = 'new one'")["category"] == "military"
 
 
 def test_page_starts_with_the_filters_and_one_section_adds(site):
@@ -201,5 +204,5 @@ def test_page_starts_with_the_filters_and_one_section_adds(site):
         assert words in adding
     assert "Apply to ticked" in page and 'href="/categories"' in page and "Edit keyword" not in page
     assert '<details class="adding" id="add">' in page
-    page = site.get("/keywords?category=scs&add=1").text
-    assert '<details class="adding" id="add" open>' in page and page.count('<option value="scs" selected>') == 3
+    page = site.get("/keywords?category=internal-security&add=1").text
+    assert '<details class="adding" id="add" open>' in page and page.count('<option value="internal-security" selected>') == 3

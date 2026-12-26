@@ -141,7 +141,7 @@ def test_messages_still_work(site):
     c = site()
     c.post("/login", data=GOOD)
     token = re.search(r'name="csrf" value="([^"]+)"', c.get("/keywords").text).group(1)
-    r = c.post("/keywords", data={"csrf": token, "en": "pla", "category": "pla"})
+    r = c.post("/keywords", data={"csrf": token, "en": "pla", "category": "military"})
     assert 'class="flash"' in c.get(r.headers["location"]).text
     assert 'class="flash"' not in c.get("/keywords").text
 

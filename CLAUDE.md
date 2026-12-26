@@ -1,6 +1,6 @@
 # ChinaLens
 
-Context for Claude Code. State as of 24 December 2026. `README.md` has the full setup steps.
+Context for Claude Code. State as of 26 December 2026. `README.md` has the full setup steps.
 
 ## Goal
 
@@ -23,7 +23,9 @@ The owner wants software that, every day, collects open-source news about China,
 | No "AI-written" label on the summaries | The owner's wish |
 | Summaries start with TL;DR: 5 to 8 short numbered lines. The full summary follows, with numbered points and outlet names as links, on the Report page and in the PDFs. Nothing else is added | The owner found a paragraph too cluttered (24 December 2026). Numbers show how far one has read |
 | Every message about Groq trouble ends with "Contact Ujjwal <3" and never shows a raw error | The owner's wish |
-| Sending the weekly PDF by WhatsApp or Telegram is on hold | The owner has not chosen between them. The PDF is saved in the `weekly` table, so either can be added later |
+| The daily summary and the weekly report are sent to Telegram (26 December 2026) | The owner chose it over WhatsApp. Same words and PDFs as on the dashboard. Off without `TELEGRAM_BOT_TOKEN`. The text goes through Telegram, an outside service |
+| A Telegram chat is connected with a private link on the Runs page that works once | Anyone can find a bot by its name. The bot does not answer chats that are not connected |
+| Eight categories: Political, Military, Diplomatic, Economic, Technological, Infrastructure, Internal Security, Energy & Resources (26 December 2026) | The owner chose them, and the format of the summaries stayed the same. The owner also allowed new keywords, so that the newer sections get stories: pairs with origin `new sections` in `seed/keywords.csv`, and some suggested ones switched on. The scope is still China's military, defence and security, and the rule for keeping a story is the same |
 | Categories are kept in the database and edited on the Categories page | The owner wants to add more. Removing one moves its keywords and stories to another; nothing is deleted |
 | One username and one password, sessions of 12 hours, attempts and sessions in the database | Only the owner uses it. A restart does not reset the lockout, and signing out ends the session at once |
 | Own computer first, Railway later | The owner asked for this order. Railway is easier for them than a rented server |
@@ -65,20 +67,23 @@ The owner asked to discuss the approach before building. Agree on any change to 
 | `app/groq.py` | The only file that calls Groq. Keeps to the limits per minute and per day, waits, and raises `BadReply` or `Unavailable`. Called by the worker from one thread |
 | `app/summary.py` | Daily summary: which stories to read first, batches, checks on the answers, and `for_page()` for the Report page |
 | `app/weekly.py` | Weekly report: queued on Monday or by hand, made in small saved steps, stored with its PDF |
+| `app/telegram.py` | The only file that calls Telegram: connects chats, and sends each finished summary and report once per chat (`telegram_chats`, `telegram_sent`). The token is part of every address, so never log one. Only one running copy may use a token |
 | `app/export.py` | PDF (`fpdf2`) and two-column Excel (`openpyxl`) exports. They use `selection()` in `app/web.py`, as the page does |
 | `models/get.py` | Downloads the translation model (about 80 MB) and the PDF font (about 20 MB), checksums fixed. Runs in the Docker build |
-| `app/worker.py` | Background loops: daily run, site checks, sorting, translation, and `writing()` for the weekly report and the daily summary |
+| `app/worker.py` | Background loops: daily run, site checks, sorting, translation, `writing()` for the weekly report and the daily summary, and `messaging()` for Telegram |
 | `app/web.py`, `app/templates/`, `app/static/` | The dashboard. `overview()` fills the table of stories per day; `filters()` is shared by the page, the table and the exports |
 | `app/templates/usage.html` | The floating Usage window, a browser popover without scripts. Update it when a button or page changes |
 | `app/static/theme.css`, `app/static/dark.css`, `app/static/art/` | The look: colours, headings, dragons. All dark colours are in `dark.css`, which `base.html` loads by the choice under Theme (cookie `look`). `design/` holds the originals and is not part of the Docker image |
 | `app/start.py` | Dashboard and worker in one container, for Railway |
 | `seed/keywords.csv`, `seed/sources.json` | Starter keywords and sites |
-| `tests/` | Tests: `test_core.py`, `test_limits.py` (age limits, matching speed-up), `test_keywords.py` (Keywords page), `test_usage.py` (Usage window, red dot), `test_clean.py` (website text), `test_auth.py` (sign-in), `test_categories.py`, `test_look.py` (light and dark), `test_groq.py` (limits and errors, with a fake Groq), `test_summary.py`, `test_weekly.py` |
+| `tests/` | Tests: `test_core.py`, `test_limits.py` (age limits, matching speed-up), `test_keywords.py` (Keywords page), `test_usage.py` (Usage window, red dot), `test_clean.py` (website text), `test_auth.py` (sign-in), `test_categories.py`, `test_new_categories.py` (the move of an old database to the new categories), `test_look.py` (light and dark), `test_groq.py` (limits and errors, with a fake Groq), `test_summary.py`, `test_weekly.py`, `test_telegram.py` (with a fake Telegram) |
 
 ### How matching works
 
-- 994 keyword pairs (English and Chinese), 700 in use: the owner's 500 and 200 suggested.
+- 1,106 keyword pairs (English and Chinese), 847 in use: the owner's 500, 235 suggested, and 112 added on 26 December 2026 for the new categories (origin `new sections`).
 - Strength 2 is strong, 1 is supporting, 0 is context only.
+- The category is the one with the highest score. There, a context only keyword counts like a supporting one, and a keyword in the headline counts four times. Keywords in "General China context" (`general`) are left out. Context only keywords never cause a story to be collected.
+- Older databases were moved to the eight categories of 26 December 2026 once, at a start (`app/db.py`, marked in `settings`): keywords by `seed/keywords.csv`, stories sorted again, summaries and weekly reports too, weekly PDFs made again. Stories corrected by hand moved with a fixed mapping. Categories the owner added are kept. The new keywords are added once too, at the next start.
 - A story is kept when its headline and opening lines mention China, Taiwan or Chinese forces **and** score 2 or more. A score of 1 there is enough if the whole article scores 4 or more.
 - `keywords.ignore` lists phrases, split by `|`, in which a term does not count. Example: 南海 inside 中南海.
 
@@ -106,7 +111,7 @@ docker compose logs -f worker     # watch the collector
 docker compose down               # stop; data is kept
 ```
 
-- `.env` needs `DOMAIN=localhost` (no port number), `DB_PASSWORD`, `SECRET_KEY` (32+ characters), `DASHBOARD_USERNAME` and `DASHBOARD_PASSWORD` (14+ characters). `GROQ_API_KEY` is optional. Never print, commit or share this file.
+- `.env` needs `DOMAIN=localhost` (no port number), `DB_PASSWORD`, `SECRET_KEY` (32+ characters), `DASHBOARD_USERNAME` and `DASHBOARD_PASSWORD` (14+ characters). `GROQ_API_KEY` and `TELEGRAM_BOT_TOKEN` are optional. Never print, commit or share this file.
 - **Never run `docker compose down -v`** unless the owner asks to erase the data.
 - The database volume is tied to the folder name. Renaming the folder starts an empty database.
 - After changing Python code or templates, run `docker compose up -d --build` again.
@@ -124,11 +129,11 @@ python -m venv .venv
 docker rm -f osint-test-db
 ```
 
-Expected: 205 passed. The tests use that database by default and make no downloads.
+Expected: 252 passed. The tests use that database by default and make no downloads.
 
 ## What is proven
 
-- All 205 tests pass.
+- All 252 tests pass.
 - Two full live runs with the dashboard and worker started by `app/start.py`, on a cloud machine. The first took about 5.5 minutes and gave 52 stories, most of them on topic. The second saved no page twice.
 - Read directly: Global Times, China Daily, Foreign Ministry (English), Xinhua (English China page), USNI News (headlines only).
 - Read through RSSHub: Huanqiu Military and the People's Daily newspaper.
@@ -140,6 +145,7 @@ Expected: 205 passed. The tests use that database by default and make no downloa
 - **China Military Online, the Defence Ministry and People's Daily Military.** They use plain http, which the test network could not open. Their "Blocked" status there says nothing about the owner's connection.
 - RSSHub's PLA Daily, Xinhua and Foreign Ministry routes, for the same reason.
 - **Groq on real news.** On 24 December 2026 one run with the owner's key and six invented stories gave a daily summary and a weekly PDF, and the account's limits (100 requests a day, 8,000 tokens a minute) matched `config.py`. A full day of real stories, and a week with real connections, have not been tried.
+- **Telegram with a real bot and chat.** The tests use a fake one.
 - CGTN articles, China News Service (ECNS) and the South China Morning Post feed.
 - The `rsshub` service as started by Docker Compose. RSSHub was tested on its own. It stops at start on a machine without IPv6 support (`EAFNOSUPPORT` in its log).
 - Railway. The README steps come from Railway's documentation.
@@ -153,7 +159,7 @@ Expected: 205 passed. The tests use that database by default and make no downloa
 - Machine translation is rough: idioms, slogans, unit names and personal names are often wrong. Add recurring terms to `GLOSSARY` in `app/translate.py`.
 - Differently worded reports of one event stay separate. So do English and Chinese reports of it.
 - Some off-topic stories still get through, mostly foreign military news that quotes a Chinese source.
-- Few stories land in "Defence diplomacy" and "India and land borders". Aircraft carrier training is often filed under weapons.
+- Most keywords belong to Military, and few to Infrastructure, Internal Security and Energy & Resources, so those sections may stay short. On a copy of the owner's data (26 December 2026), 282 of 348 stories went to Military and none to Infrastructure or Energy & Resources. The added keywords only count for stories collected later.
 - Keywords are in simplified Chinese, so many Taiwanese headlines in traditional characters are missed.
 - Xinhua's Chinese military page builds its list with JavaScript, so it fails without the browser option.
 - When GDELT finds a page that will not open, its headline is saved and the page is not tried again.

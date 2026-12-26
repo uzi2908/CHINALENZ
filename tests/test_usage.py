@@ -22,7 +22,7 @@ def site(fresh):  # noqa: F811
 
 
 def story(key, title, title_en=None, body="", body_en=None, sid=None):
-    sid = sid or db.one("INSERT INTO stories (status, category, published_on) VALUES ('relevant', 'pla', %s) RETURNING id", (TODAY,))["id"]
+    sid = sid or db.one("INSERT INTO stories (status, category, published_on) VALUES ('relevant', 'military', %s) RETURNING id", (TODAY,))["id"]
     source = db.one("SELECT id FROM sources LIMIT 1")["id"]
     db.q("""INSERT INTO articles (story_id, source_id, url, title, body, lang, published_on, text_hash, keyword_ids, title_en, body_en, translated_by)
             VALUES (%s, %s, %s, %s, %s, %s, %s, %s, '{}', %s, %s, 'M')""",
@@ -59,7 +59,7 @@ def test_usage_names_real_buttons(site):
          (json.dumps({"brief": "A brief.", "developments": [{"text": "A drill."}], "connections": [], "finish": "2026-12-20"}),))
     db.q("UPDATE sources SET active = true, check_status = 'ready'")
     source = f"/sources/{db.one('SELECT id FROM sources LIMIT 1')['id']}"
-    for path, words in (("/?text=PLA", ("Apply", "Clear all", "Export Excel", "Export all", "PLA forces", "Taiwan Strait")), (f"/story/{sid}", ("Not defence related", "Save category")),
+    for path, words in (("/?text=PLA", ("Apply", "Clear all", "Export Excel", "Export all", "Military", "Energy &amp; Resources")), (f"/story/{sid}", ("Not defence related", "Save category")),
                         ("/sources", ("Add and check",)), (source, ("Pause collecting",)),
                         ("/keywords", ("Add or import", "Add many at once", "Context only", "Apply to ticked", "Categories")),
                         ("/weekly", ("Generate now", "Download PDF")), ("/categories", ("Add category", "Rename", "Remove")), ("/runs", ("Run now", "Save limits"))):

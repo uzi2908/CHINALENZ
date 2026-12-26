@@ -6,7 +6,7 @@ import time
 
 import psycopg
 
-from . import collect, config, db, groq, model, sitecheck, summary, translate, weekly
+from . import collect, config, db, groq, model, sitecheck, summary, telegram, translate, weekly
 
 log = logging.getLogger("worker")
 
@@ -89,6 +89,18 @@ def writing():
         time.sleep(wait)
 
 
+def messaging():
+    """Telegram: new chats, the daily summary and the weekly report. Does nothing without a token."""
+    while True:
+        wait = 5
+        try:
+            telegram.step()
+        except Exception:
+            log.exception("Telegram")
+            wait = 300
+        time.sleep(wait)
+
+
 def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
     logging.getLogger("httpx").setLevel(logging.WARNING)
@@ -106,9 +118,11 @@ def main():
         log.warning("No ANTHROPIC_API_KEY: stories are sorted by keywords only, without summaries")
     if not groq.enabled():
         log.warning("No GROQ_API_KEY: no daily summary and no weekly report")
+    if not telegram.enabled():
+        log.warning("No TELEGRAM_BOT_TOKEN: nothing is sent to Telegram")
     if not translate.available():
         log.warning("Translation is off, or its model is missing from %s: Chinese text is shown in Chinese", config.TRANSLATION_MODEL_DIR)
-    threads = [threading.Thread(target=t, daemon=True, name=t.__name__) for t in (collector, checker, classifier, translating, writing)]
+    threads = [threading.Thread(target=t, daemon=True, name=t.__name__) for t in (collector, checker, classifier, translating, writing, messaging)]
     for t in threads:
         t.start()
     while all(t.is_alive() for t in threads):

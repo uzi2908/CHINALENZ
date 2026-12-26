@@ -164,3 +164,16 @@ CREATE TABLE IF NOT EXISTS weekly (
 );
 ALTER TABLE weekly ADD COLUMN IF NOT EXISTS pdf_layout int NOT NULL DEFAULT 1;  -- an older layout is made again from the saved report
 ALTER TABLE weekly ADD COLUMN IF NOT EXISTS draft jsonb;  -- the work so far on a newer one, so it resumes where it stopped
+-- Telegram
+CREATE TABLE IF NOT EXISTS telegram_chats (  -- chats connected with the link on the Runs page
+  id bigint PRIMARY KEY,
+  name text NOT NULL DEFAULT '',
+  added_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS telegram_sent (   -- so that nothing is sent twice, also after a restart
+  chat bigint NOT NULL REFERENCES telegram_chats(id) ON DELETE CASCADE,
+  item text NOT NULL,                    -- which daily summary or weekly report
+  part text NOT NULL,                    -- text | pdf
+  at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (chat, item, part)
+);

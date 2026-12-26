@@ -20,7 +20,7 @@ from fastapi.templating import Jinja2Templates
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import auth, categories, config, db, export as exporter, groq, rsshub, summary, translate, weekly
+from . import auth, categories, config, db, export as exporter, groq, rsshub, summary, telegram, translate, weekly
 from .fetch import FetchError, clean_url
 
 HERE = pathlib.Path(__file__).parent
@@ -730,7 +730,7 @@ def runs(request: Request = Depends(user)):
     age = db.setting("max_age", config.MAX_AGE_DAYS)
     # Not called busy: that reloads the page every few seconds, which would undo a choice not saved yet
     return page(request, "runs.html", rows=rows, running=any(r["state"] in ("queued", "running") for r in rows),
-                run_at=config.RUN_AT, tz=str(config.TIMEZONE), groq_note=groq.note(), tab="runs",
+                run_at=config.RUN_AT, tz=str(config.TIMEZONE), groq_note=groq.note(), telegram=telegram.for_page(), tab="runs",
                 age=age, ages={age: f"The past {age} days", **config.AGE_CHOICES},
                 per_source=db.setting("max_per_source", config.MAX_NEW_PER_SOURCE), per_sources=config.PER_SOURCE_CHOICES)
 
@@ -742,6 +742,12 @@ def run_limits(age: str = Form(""), per_source: str = Form(""), request: Request
     db.save_setting("max_age", age)
     db.save_setting("max_per_source", per_source)
     return back(request, "/runs", "Saved. The limits apply from the next run.")
+
+
+@app.post("/runs/telegram")
+def disconnect_chat(chat: int = Form(...), request: Request = Depends(posted)):
+    name = telegram.disconnect(chat)
+    return back(request, "/runs", f'"{name}" is disconnected. Nothing more is sent there.' if name is not None else "That chat was already disconnected.")
 
 
 @app.post("/runs")

@@ -11,7 +11,7 @@ log = logging.getLogger("weekly")
 OPEN = ("queued", "writing", "waiting")
 RETRIES = 2          # after the first try, for each piece of work
 STORIES_PER_DAY = 12  # for days without a daily summary
-LAYOUT = 2           # raise it after changing weekly_pdf(): saved reports then get a new PDF, without Groq
+LAYOUT = 3           # raise it after changing weekly_pdf() or the starter categories: saved reports then get a new PDF, without Groq
 SOURCES = 4          # links after one development or connection
 DEVELOPMENTS, CONNECTIONS = 8, 5  # most per request
 LABELS = ("possible", "well supported")
@@ -202,10 +202,10 @@ def plan(found):
     """Split the material into requests, one category after the other. The weakest is left out if there is too much."""
     room = limit() - cost(DEVELOP, DEVELOP_FORM, 2400)
     most = max(1, min(config.GROQ_WEEKLY_REQUESTS, config.GROQ_WEEKLY_TOKENS // limit()) - 2)  # the brief and the connections come after
-    order = [*config.CATEGORIES, None]
+    order = {key: n for n, key in enumerate(config.CATEGORIES)}
     while True:
         batches, size = [], 0
-        for x in sorted(found, key=lambda x: (order.index(x["category"]), x["day"])):
+        for x in sorted(found, key=lambda x: (order.get(x["category"], len(order)), x["day"])):
             need = groq.tokens(line(x)) + 1
             if not batches or size + need > room:
                 batches.append([])

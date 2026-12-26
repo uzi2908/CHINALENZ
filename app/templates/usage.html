@@ -4,7 +4,7 @@
 <div class="usage-text" tabindex="0" role="region" aria-label="Instructions">
 <p><span class="mt still"></span> A red dot marks English text that was translated from Chinese by a computer, without human review. Names, ranks and figures can be wrong, so check the Chinese original before quoting it.</p>
 <details name="usage"{% if tab == 'report' %} open{% endif %}><summary>Read the report</summary><ol>
-<li>Open <a href="/">Report</a>. It shows the latest day, sorted into sections such as PLA forces and Taiwan Strait.</li>
+<li>Open <a href="/">Report</a>. It shows the latest day, sorted into sections such as Military and Energy &amp; Resources.</li>
 <li>The daily summary at the top starts with TL;DR, the main events in short lines. Open Full summary for all points, with links to the original articles. Download summary as PDF saves both.</li>
 <li>In the blue table, choose a number to see the stories of one category on one day.</li>
 <li>Use the search and the filters to narrow the list, then press Apply. Clear all removes the filters.</li>
@@ -20,6 +20,12 @@
 <li>To make one now, choose the week and press Generate now. It takes several minutes.</li>
 <li>Press Download PDF beside a report. In the PDF, the names of the sources are links to the original articles.</li>
 <li>Possible connections appear only when the reports share a stated fact. Read them as leads to check, not as findings.</li></ol></details>
+<details name="usage"><summary>Get the summaries in Telegram</summary><ol>
+<li>Open <a href="/runs">Runs</a> and find Telegram. It is there only when a bot token is set in the settings.</li>
+<li>Choose Open the bot in Telegram, then press Start. For a group, choose add the bot to it.</li>
+<li>Each link connects one chat. Reload the page to connect another one. Do not share the link: whoever opens it first gets the summaries.</li>
+<li>The daily summary and the weekly report arrive when they are finished, each as a message with the TL;DR and a PDF.</li>
+<li>To stop, press Disconnect on the Runs page, or write /stop to the bot.</li></ol></details>
 <details name="usage"{% if tab == 'sources' %} open{% endif %}><summary>Add a website</summary><ol>
 <li>Open <a href="/sources">Sources</a> and paste the website's address. Its military or defence section works best.</li>
 <li>Choose its type and language, then press Add and check.</li>
@@ -29,7 +35,7 @@
 <li>Open <a href="/keywords">Keywords</a>. Find one with the search, or choose a category, and press Apply. To see those turned off as well, set Show to All.</li>
 <li>To add some, open Add or import. Under "Add many at once", put one on each line, such as: coast guard, <span lang="zh">海警</span>. Choose the category and strength for all of them, then press Add keywords.</li>
 <li>To change several, tick them, choose what to do and press Apply to ticked.</li>
-<li>A story is kept when its headline or opening lines mention China, Taiwan or Chinese forces, and it matches one strong keyword or two supporting ones. Context only keywords never count alone.</li></ol></details>
+<li>A story is kept when its headline or opening lines mention China, Taiwan or Chinese forces, and it matches one strong keyword or two supporting ones. Context only keywords never cause a story to be kept. They only help to choose its category.</li></ol></details>
 <details name="usage"><summary>Change the categories</summary><ol>
 <li>Open <a href="/categories">Categories</a> from the Keywords page. Type a name and press Add category.</li>
 <li>Give it keywords: add new ones, or tick some on the Keywords page and move them there. Until then it stays empty.</li>
@@ -39,5 +45,5 @@
 <li>To collect at once, open <a href="/runs">Runs</a> and press Run now. It usually takes several minutes, and the button says Running until it has finished.</li>
 <li>On the same page, choose how far back to collect, then press Save limits.</li>
 <li>Click the date of a run to see how many articles came from each website.</li></ol></details>
-<p class="muted">Translations are made inside ChinaLens and sent to no other service. The summaries are written by Groq, an outside service: when a Groq key is set, the text of the articles is sent there. Translation model: OPUS-MT zh-en by Helsinki-NLP, licence CC BY 4.0.</p>
+<p class="muted">Translations are made inside ChinaLens and sent to no other service. The summaries are written by Groq, an outside service: when a Groq key is set, the text of the articles is sent there. Telegram is an outside service too: when a chat is connected, the summaries and their PDFs are sent through it. Translation model: OPUS-MT zh-en by Helsinki-NLP, licence CC BY 4.0.</p>
 </div></div>

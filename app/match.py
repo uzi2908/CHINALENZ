@@ -90,15 +90,15 @@ class Matcher:
             ids += [i for i, z in self.zh if i not in seen and z in text and hit(i, lambda t: z in t)]
         return ids
 
-    def category(self, ids, title=""):
-        score = {}
-        low = title.lower()
+    def category(self, ids, title="", known=None):
+        """Where a story belongs. Context keywords cannot get a story collected, but here they count like supporting ones."""
+        score, known = {}, known or config.CATEGORIES
+        top = set(self.find(title, "zh"))  # whole words, so that AI does not count as in the headline because of "Taiwan"
         for i in ids:
             k = self.kw[i]
-            if k["category"] not in config.CATEGORIES or not k["weight"]:  # general context, or a category just removed
+            if k["category"] not in known:  # general context, or a category just removed
                 continue
-            hit = k["en"].lower() in low or (k["zh"] and k["zh"] in title)
-            score[k["category"]] = score.get(k["category"], 0) + k["weight"] * (4 if hit else 1)
+            score[k["category"]] = score.get(k["category"], 0) + max(k["weight"], 1) * (4 if i in top else 1)
         return max(score, key=score.get) if score else None
 
 

@@ -49,6 +49,9 @@ GROQ_WEEKLY_TOKENS = int(os.getenv("GROQ_WEEKLY_TOKENS", "40000"))  # kept free 
 GROQ_NEXT_DAY_TOKENS = int(os.getenv("GROQ_NEXT_DAY_TOKENS", "80000"))  # stories from earlier days leave this much for the next daily summary
 GROQ_WEEKLY_REQUESTS = int(os.getenv("GROQ_WEEKLY_REQUESTS", "12"))
 
+# Sends the daily summary and the weekly report to Telegram. Off without a token. The Runs page shows how to connect a chat
+TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
+
 # Offline translation of Chinese text. The model is put in place when the Docker image is built (models/get.py)
 TRANSLATE = _bool("TRANSLATE", True)
 TRANSLATE_THREADS = int(os.getenv("TRANSLATE_THREADS", "2"))
@@ -58,14 +61,14 @@ MAX_TRANSLATE_CHARS = 20_000
 # The categories of a new database. After that the "categories" table counts, and db.load_categories() replaces the two
 # dicts below with new ones. So read config.CATEGORIES at the moment of use and never copy it at import
 STARTER_CATEGORIES = {
-    "pla": "PLA forces",
-    "exercises": "Military exercises",
-    "diplomacy": "Defence diplomacy",
-    "weapons": "Weapons and technology",
-    "taiwan": "Taiwan Strait",
-    "scs": "South and East China Seas",
-    "border": "India and land borders",
-    "industry": "Defence industry and policy",
+    "political": "Political",
+    "military": "Military",
+    "diplomatic": "Diplomatic",
+    "economic": "Economic",
+    "technological": "Technological",
+    "infrastructure": "Infrastructure",
+    "internal-security": "Internal Security",
+    "energy-resources": "Energy & Resources",
 }
 CATEGORIES = dict(STARTER_CATEGORIES)
 # Keywords may also be general context, which never makes an article a candidate by itself

@@ -67,10 +67,11 @@ class FakeFetcher:
 def test_seed_keywords():
     rows = list(csv.DictReader(open(db.ROOT / "seed/keywords.csv", encoding="utf-8")))
     on = [r for r in rows if r["enabled"] == "true"]
-    assert 600 <= len(on) <= 700
+    assert len(on) >= 600  # the owner set no upper limit
     assert sum(r["origin"] == "your list" for r in on) == 500
     assert len({r["english"].lower() for r in rows}) == len(rows) == len({r["chinese"] for r in rows})
     assert {r["category"] for r in rows} == set(config.KEYWORD_CATEGORIES)
+    assert {r["weight"] for r in rows if r["category"] == "general"} == {"0"}
 
 
 def test_matching(fresh):
@@ -161,7 +162,7 @@ def test_run_and_ai_step(fresh, monkeypatch):
     assert db.one("SELECT stats FROM runs ORDER BY id DESC LIMIT 1")["stats"]["T"]["new"] == 0
     stories = db.q("SELECT * FROM stories WHERE status = 'pending' ORDER BY id")
     assert stories
-    answer = {"relevant": True, "reason": "r", "category": "exercises", "tags": ["taiwan", "exercises"], "title_en": "T", "summary_en": "S"}
+    answer = {"relevant": True, "reason": "r", "category": "technological", "tags": ["internal-security", "technological"], "title_en": "T", "summary_en": "S"}
 
     def result(i, ok=True):
         msg = types.SimpleNamespace(stop_reason="end_turn" if ok else "refusal", content=[types.SimpleNamespace(type="text", text=json.dumps(answer))])
@@ -193,7 +194,7 @@ def test_run_and_ai_step(fresh, monkeypatch):
     Api.ok = True
     model.step(), model.step()
     s = db.one("SELECT * FROM stories WHERE id = %s", (stories[0]["id"],))
-    assert (s["status"], s["category"], s["tags"]) == ("relevant", "exercises", ["taiwan"])
+    assert (s["status"], s["category"], s["tags"]) == ("relevant", "technological", ["internal-security"])
 
 
 def test_stricter_matching(fresh):
@@ -291,21 +292,21 @@ def test_web(fresh):
         import re
         token = re.search(r'name="csrf" value="([^"]+)"', c.get("/").text).group(1)
         s = db.one("SELECT * FROM sources WHERE check_status = 'unchecked' LIMIT 1")
-        st = db.one("INSERT INTO stories (status, category, title_en) VALUES ('relevant', 'pla', '<script>x</script>') RETURNING id")["id"]
+        st = db.one("INSERT INTO stories (status, category, title_en) VALUES ('relevant', 'military', '<script>x</script>') RETURNING id")["id"]
         db.q("""INSERT INTO articles (story_id, source_id, url, title, lang, text_hash) VALUES (%s, %s, 'https://a.com/1', 't', 'en', 'h')""", (st, s["id"]))
-        for u in ("/", "/?day=all&text=100%25&kind=press", "/?view=rejected", f"/story/{st}", "/sources", f"/sources/{s['id']}", "/keywords", "/keywords?edit=1", "/keywords.csv", "/runs", "/?category=pla", "/?day=junk"):
+        for u in ("/", "/?day=all&text=100%25&kind=press", "/?view=rejected", f"/story/{st}", "/sources", f"/sources/{s['id']}", "/keywords", "/keywords?edit=1", "/keywords.csv", "/runs", "/?category=military", "/?day=junk"):
             r = c.get(u)
             assert r.status_code == 200, u
             assert "<script>x" not in r.text
-        assert "already in the list" in c.post("/keywords", data={"csrf": token, "en": "pla", "category": "pla"}).text
-        assert "1 keywords added or updated, 1 rows skipped" in c.post("/keywords-import", data={"csrf": token}, files={"file": ("k.csv", "english,chinese,category,weight\nnew term,新词,pla,2\nbad,x,nope,2\n")}).text
+        assert "already in the list" in c.post("/keywords", data={"csrf": token, "en": "pla", "category": "military"}).text
+        assert "1 keywords added or updated, 1 rows skipped" in c.post("/keywords-import", data={"csrf": token}, files={"file": ("k.csv", "english,chinese,category,weight\nnew term,新词,military,2\nbad,x,nope,2\n")}).text
         r = c.post("/sources", data={"csrf": token, "url": "example.com/mil", "kind": "press"})
         assert "Checking the site" in r.text
         assert "not a web address" in c.post("/sources", data={"csrf": token, "url": "javascript:alert(1)"}).text
         assert c.post(f"/sources/{s['id']}", data={"csrf": token, "action": "start"}).status_code == 400  # not yet checked
         assert "Started" in c.post("/runs", data={"csrf": token}).text
         assert "Paused" in c.post(f"/sources/{s['id']}", data={"csrf": token, "action": "pause"}).text
-        c.post("/keywords", data={"csrf": token, "en": "sea test", "zh": "海试", "category": "scs", "ignore": "上海试点"})
+        c.post("/keywords", data={"csrf": token, "en": "sea test", "zh": "海试", "category": "internal-security", "ignore": "上海试点"})
         assert db.one("SELECT ignore FROM keywords WHERE en = 'sea test'")["ignore"] == "上海试点"
 
 
@@ -464,7 +465,7 @@ def test_menu_pages_are_junk(fresh):
     assert not extract.junk("海军某部开展训练", "海军某部近日开展实弹训练。" * 5)  # a short real article
     s = db.one("SELECT * FROM sources WHERE lang = 'zh' LIMIT 1")
     collect.Run().save(s, {"key": "https://e.cn/9"}, {"title": "解放军报", "body": menu, "date": TODAY})
-    db.q("UPDATE stories SET status = 'relevant', category = 'pla'")
+    db.q("UPDATE stories SET status = 'relevant', category = 'military'")
     db.init()
     assert db.one("SELECT status FROM stories")["status"] == "rejected"
     db.q("UPDATE stories SET status = 'relevant'")  # brought back by the user
@@ -496,7 +497,7 @@ def test_overview_matches_the_lists_it_links_to(exported):
     for k, c in cells:
         assert len(web.selection(str(c["day"]), k, "", "", "", "relevant")["stories"]) == c["n"]
     assert web.overview("", "", "no such words", "relevant", newest) == {"days": [], "rows": []}
-    page = exported.get("/?category=pla&text=drill").text
+    page = exported.get("/?category=military&text=drill").text
     assert "2 filters applied" in page and "Clear all" in page and "filters applied" not in exported.get("/").text
 
 

@@ -56,7 +56,7 @@ def site(ai):
         yield c
 
 
-def story(title, day=START, category="pla", body="Two ships sailed.", source="Global Times: Military", outlet=None, link=None, sid=None):
+def story(title, day=START, category="military", body="Two ships sailed.", source="Global Times: Military", outlet=None, link=None, sid=None):
     seen = dt.datetime.combine(day, dt.time(9), config.TIMEZONE)
     sid = sid or db.one("INSERT INTO stories (status, category, published_on, first_seen) VALUES ('relevant', %s, %s, %s) RETURNING id", (category, day, seen))["id"]
     n = db.one("SELECT count(*) AS n FROM articles")["n"]
@@ -151,14 +151,14 @@ def test_a_part_of_the_week_is_made_whole_on_monday(ai, clock):
 
 def test_uses_points_and_falls_back_to_headlines(ai):
     a, b, gone = story("Alpha", START), story("Beta", START), story("Gamma", START)
-    c = story("Delta drill", SUNDAY, "exercises")
+    c = story("Delta drill", SUNDAY, "technological")
     db.q("UPDATE stories SET status = 'rejected' WHERE id = %s", (gone,))
-    points(START, ("pla", "Alpha point.", [a, 999]), ("pla", "Gamma point.", [gone]), ("removed_category", "Beta point.", [b]))
+    points(START, ("military", "Alpha point.", [a, 999]), ("military", "Gamma point.", [gone]), ("removed_category", "Beta point.", [b]))
     r = make()["report"]
     text = ai.asked[0][1]
     assert "Alpha point." in text and "Gamma" not in text and "999" not in text and "Global Times reported: Delta drill" in text
     assert [(x["category"], x["date"], x["story_ids"]) for x in r["developments"]] == [
-        ("pla", str(START), [a]), ("pla", str(START), [b]), ("exercises", str(SUNDAY), [c])]
+        ("military", str(START), [a]), ("military", str(START), [b]), ("technological", str(SUNDAY), [c])]
     assert r["brief"] and r["connections"] == []
 
 
@@ -166,12 +166,12 @@ def test_invented_stories_are_dropped(ai):
     a = story("Alpha")
     ai.replies = [{"developments": [{"text": "Made up.", "story_ids": [999]}, {"text": "No source.", "story_ids": []}, {"text": "", "story_ids": [a]},
                                     {"text": "Real, see https://x.com/a (story 3).", "story_ids": [a, 999, a, True]}]}]
-    assert make()["report"]["developments"] == [{"category": "pla", "date": str(START), "text": "Real, see.", "story_ids": [a]}]
+    assert make()["report"]["developments"] == [{"category": "military", "date": str(START), "text": "Real, see.", "story_ids": [a]}]
 
 
 def test_only_real_connections_stay(ai):
     a, b, c = story("Alpha"), story("Beta"), story("Alpha again")
-    points(START, ("pla", "Alpha.", [a, c]), ("pla", "Beta.", [b]))
+    points(START, ("military", "Alpha.", [a, c]), ("military", "Beta.", [b]))
     good = {"text": "Both name the Shandong.", "shared_fact": "the carrier Shandong", "label": "possible", "story_ids": [a, b]}
     ai.connections = [{**good, "story_ids": [a, a]}, {**good, "story_ids": [a, 999]}, {**good, "story_ids": [a, c]},  # one story, invented, one event
                       {**good, "shared_fact": " "}, {**good, "label": "certain"}, good, {**good, "story_ids": [b, a]}]
@@ -272,16 +272,16 @@ def test_sign_in_is_needed(site):
 def test_pdf_holds_only_the_summary(site, ai):
     a = story("Alpha", outlet="scmp.com", source="GDELT news index", link="https://www.scmp.com/a?x=1")
     story("Alpha", sid=a, source="Ministry of National Defense (English)", link="http://eng.mod.gov.cn/1")
-    b = story("Beta", SUNDAY, "exercises", link="javascript:alert(1)")
+    b = story("Beta", SUNDAY, "technological", link="javascript:alert(1)")
     story("Beta", sid=b, link="https://www.globaltimes.cn/b")
-    points(START, ("pla", "The ministry (scmp.com) said 山东舰 sailed 🚢. See https://a.cn/x", [a]))
-    points(SUNDAY, ("exercises", "The carrier trained.", [b]))
+    points(START, ("military", "The ministry (scmp.com) said 山东舰 sailed 🚢. See https://a.cn/x", [a]))
+    points(SUNDAY, ("technological", "The carrier trained.", [b]))
     make()
     r = site.get(f"/weekly/{START}.pdf")
     assert r.headers["content-type"] == "application/pdf" and 'filename="chinalens-weekly-2026-12-14-to-2026-12-20.pdf"' in r.headers["content-disposition"]
     words, links = read(r.content)
     assert words.startswith("Weekly summary: from 14 December 2026 to 20 December 2026 TL;DR The navy sailed east of Taiwan.")
-    for w in ("PLA forces", "Military exercises", "14 December 2026", "Ministry of National Defense, South China Morning Post", "山东舰", "Global Times", "page 1"):
+    for w in ("Military", "Technological", "14 December 2026", "Ministry of National Defense, South China Morning Post", "山东舰", "Global Times", "page 1"):
         assert w in words, w
     for w in ("http", "www", ".com", "javascript", "Taiwan Strait", "Possible connections", "Exported", "AI", "stories", "Other developments"):
         assert w not in words, w
@@ -295,7 +295,7 @@ def test_pdf_holds_only_the_summary(site, ai):
 @pytest.mark.skipif(not export.available(), reason="the font is not in models/ (run models/get.py)")
 def test_a_saved_report_gets_the_new_layout_without_groq(site, ai):
     a = story("Alpha")
-    points(START, ("pla", "The navy sailed.", [a]))
+    points(START, ("military", "The navy sailed.", [a]))
     make()
     asked, finished = len(ai.asked), row()["finished_at"]
     db.q("UPDATE weekly SET pdf = 'old', pdf_layout = 1")

@@ -24,7 +24,8 @@ they use a military word in passing.
 Categories:
 {chr(10).join(f'- {k}: {v}' for k, v in config.CATEGORIES.items())}
 
-Pick the one category that fits the main subject, and list any others that clearly apply as tags.
+Pick the one category that fits the main subject, and list any others that clearly apply as tags. Every relevant story \
+touches on military matters, so choose a purely military category only when no other fits the main subject better.
 Write title_en as a faithful English translation of the headline (keep it unchanged if already English).
 Write summary_en as two or three neutral English sentences. Attribute claims to whoever makes them \
 ("the ministry said"), keep names, unit numbers, dates and figures exact, and add nothing that is not in the text.
@@ -115,7 +116,7 @@ def failed(story_id, why):
 def keywords_only():
     """Without an API key (or for headline-only sources) the keyword match itself decides."""
     m = load_matcher()
-    default = "pla" if "pla" in config.CATEGORIES else next(iter(config.CATEGORIES))
+    default = "military" if "military" in config.CATEGORIES else next(iter(config.CATEGORIES))
     rows = db.q("""SELECT s.id, a.title, a.keyword_ids FROM stories s
                    JOIN LATERAL (SELECT * FROM articles WHERE story_id = s.id ORDER BY id LIMIT 1) a ON true
                    JOIN sources src ON src.id = a.source_id

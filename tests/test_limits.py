@@ -167,7 +167,7 @@ def test_limits_on_the_runs_page(fresh):
         form["csrf"] = re.search(r'name="csrf" value="([^"]+)"', page).group(1)
         for bad in ({"age": "400"}, {"age": "x"}, {"age": ""}, {"per_source": "100000"}, {"per_source": "-1"}):
             assert c.post("/runs/limits", data={**form, **bad}).status_code == 400
-        assert db.q("SELECT * FROM settings") == []
+        assert db.q("SELECT key, value FROM settings") == [{"key": "category_set", "value": "2"}]
         page = c.post("/runs/limits", data=form).text
         assert "Saved." in page and '<option value="last_run" selected>' in page and '<option value="25" selected>' in page
         db.q("INSERT INTO runs (trigger, state) VALUES ('manual', 'running')")

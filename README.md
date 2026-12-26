@@ -1,6 +1,6 @@
 # ChinaLens
 
-Collects open-source news about China's military every day, removes duplicates, sorts it by topic, and shows it on a private dashboard. It needs no paid AI and no outside account. With a key from Groq, an outside AI service, it also writes a daily summary and a weekly report.
+Collects open-source news about China's military every day, removes duplicates, sorts it by topic, and shows it on a private dashboard. It needs no paid AI and no outside account. With a key from Groq, an outside AI service, it also writes a daily summary and a weekly report, and can send both to Telegram.
 
 News comes in three ways:
 
@@ -16,7 +16,7 @@ There are three ways to run it. All use the same code.
 
 Needs Docker Desktop.
 
-1. `cp .env.example .env`, then set `DOMAIN=localhost` (no port number), `DB_PASSWORD`, `SECRET_KEY` (32+ characters), `DASHBOARD_USERNAME` and `DASHBOARD_PASSWORD` (14+ characters). `GROQ_API_KEY` can stay empty: see [Daily summary](#daily-summary)
+1. `cp .env.example .env`, then set `DOMAIN=localhost` (no port number), `DB_PASSWORD`, `SECRET_KEY` (32+ characters), `DASHBOARD_USERNAME` and `DASHBOARD_PASSWORD` (14+ characters). `GROQ_API_KEY` and `TELEGRAM_BOT_TOKEN` can stay empty: see [Daily summary](#daily-summary) and [Telegram](#telegram)
 2. `docker compose up -d --build`
 3. Open <https://localhost>. The browser warns about the certificate, because it was made on your own computer. Choose Advanced, then Proceed.
 4. Sign in with `DASHBOARD_USERNAME` and `DASHBOARD_PASSWORD`
@@ -25,7 +25,7 @@ Needs Docker Desktop.
 
 1. Copy your `.env` into the new folder, and keep the folder's old name.
 2. Add `DASHBOARD_USERNAME=` with a name of your choice to `.env`, and make `DASHBOARD_PASSWORD` 14 or more characters long. **The dashboard does not start until both are done.** `docker compose logs web` then names the setting that is missing or too short.
-3. For the summaries, also add `GROQ_API_KEY=` with your key.
+3. For the summaries, also add `GROQ_API_KEY=` with your key. To get them in Telegram, add `TELEGRAM_BOT_TOKEN=` with the token of your bot.
 4. Run `docker compose up -d --build`. Your database is updated by itself, and everyone has to sign in again.
 
 On Railway, set the same names under Variables before you run `railway up`.
@@ -57,7 +57,7 @@ railway domain --service dashboard --port 8000
 
 Use a new, long password (14 or more characters): anyone on the internet can reach the sign-in page. The last command prints the dashboard's address.
 
-For the summaries, open the dashboard service, then Variables, and add `GROQ_API_KEY`. Setting it there keeps the key out of your command history. If your Groq account has other limits than those in `.env.example`, add the `GROQ_*` limits too.
+For the summaries, open the dashboard service, then Variables, and add `GROQ_API_KEY`. Setting it there keeps the key out of your command history. If your Groq account has other limits than those in `.env.example`, add the `GROQ_*` limits too. For [Telegram](#telegram), add `TELEGRAM_BOT_TOKEN` in the same place.
 
 To add RSSHub as a second service (it uses about 255 MB of memory when idle):
 
@@ -128,9 +128,31 @@ Also needs `GROQ_API_KEY`. Every Monday, after the daily run, ChinaLens makes a 
 - The PDF holds a TL;DR in short lines, the main developments by category, and possible connections. A connection must rest on at least two different stories and name the fact they share. When there is none, the section is left out. ChinaLens cannot check that the fact is right, so read the sources.
 - The names of the sources in the PDF are links to the original articles.
 - It is made from the points of the daily summaries. A day without a summary gives its 12 strongest stories instead.
-- ChinaLens does not send the PDF to anyone. Download it and share it yourself.
+- The PDF is sent to the Telegram chats you connect, and to nobody else.
+
+## Telegram
+
+Off until you set `TELEGRAM_BOT_TOKEN`. It also needs `GROQ_API_KEY`, because without it there are no summaries to send.
+
+1. In Telegram, open @BotFather, send `/newbot`, and copy the token it gives you.
+2. Put it in `.env` as `TELEGRAM_BOT_TOKEN=` and run `docker compose up -d`. On Railway, add it under Variables.
+3. On the **Runs** page, under Telegram, choose **Open the bot in Telegram** and press **Start**. For a group, choose **add the bot to it**.
+
+Each connected chat gets the daily summary and each weekly report once, when it is finished: the title and TL;DR as a message, then the PDF. Words and PDFs are the same as on the dashboard. A weekly report made again is sent again.
+
+- The link works once and then changes, because anyone can find a bot by its name. Reload the page to connect another chat, and do not share the link.
+- To stop, write `/stop` in the chat, or press **Disconnect** on the Runs page.
+- The text goes through Telegram, an outside service.
+- Only one running copy of ChinaLens may use the token at a time. If your computer and Railway both run, set it on one of them, or make a second bot.
+- The token controls the bot, so keep it secret. If it has leaked, send `/revoke` to @BotFather, put the new token in `.env`, and run `docker compose up -d`.
 
 ## Categories
+
+ChinaLens starts with eight: Political, Military, Diplomatic, Economic, Technological, Infrastructure, Internal Security, and Energy & Resources. They are the headings that stories are sorted under. What is collected is still news about China's military, defence and security. The newer sections have extra keywords of their own, so that they get stories too.
+
+A story goes to the category whose keywords count the most in it. A strong keyword counts twice as much as a supporting or context only one, and a keyword in the headline counts four times. Keywords in "General China context" are left out of this.
+
+An older database is moved to these categories once, at the next start: its keywords, stories, daily summaries and weekly reports. The saved weekly PDFs are made again with the new headings, and the extra keywords are added. Categories you added yourself are kept.
 
 Open **Categories** from the Keywords page to add, rename or remove one.
 
@@ -147,13 +169,13 @@ On the **Runs** page, choose the past 7 days (the starting choice), since the la
 
 ## Keywords
 
-700 pairs are in use: the 500 from your dictionary and 200 suggested ones. Another 294 suggested pairs are loaded but turned off. Each has a strength:
+847 pairs are in use: the 500 from your dictionary, 235 suggested ones and 112 added for the newer categories. Another 259 suggested pairs are loaded but turned off. Each has a strength:
 
 | Strength | Effect |
 | --- | --- |
 | Strong | One match makes an article a candidate |
 | Supporting | Two matches are needed |
-| Context only | Recorded, but never enough alone (place names, "exports", "press release") |
+| Context only | Never causes an article to be kept, but helps to choose its category (place names, "exports", "press release") |
 
 A story is kept only if its headline or opening lines also mention China, Taiwan or Chinese forces. Each keyword can have phrases in which it does not count: 南海 (South China Sea) is ignored inside 中南海, the leadership compound.
 
@@ -215,4 +237,4 @@ Backups are written to `backups/` on the same server. Copy them elsewhere now an
 
 ## Code
 
-`app/sitecheck.py` tests a website, `app/collect.py` runs the daily collection, `app/gdelt.py` and `app/rsshub.py` read those two services, `app/match.py` handles keywords and duplicates, `app/model.py` sorts stories (and holds an optional AI step, off without a key), `app/groq.py` sends requests to Groq within its limits, `app/summary.py` and `app/weekly.py` write the summaries, `app/categories.py` changes the categories, `app/auth.py` handles signing in, `app/web.py` is the dashboard. Tests need a PostgreSQL database, which they erase: `DATABASE_URL=... python -m pytest tests`.
+`app/sitecheck.py` tests a website, `app/collect.py` runs the daily collection, `app/gdelt.py` and `app/rsshub.py` read those two services, `app/match.py` handles keywords and duplicates, `app/model.py` sorts stories (and holds an optional AI step, off without a key), `app/groq.py` sends requests to Groq within its limits, `app/summary.py` and `app/weekly.py` write the summaries, `app/telegram.py` sends them to Telegram, `app/categories.py` changes the categories, `app/auth.py` handles signing in, `app/web.py` is the dashboard. Tests need a PostgreSQL database, which they erase: `DATABASE_URL=... python -m pytest tests`.
