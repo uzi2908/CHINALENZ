@@ -89,6 +89,7 @@ The owner asked to discuss the approach before building. Agree on any change to 
 - `summary_reads` holds which stories were read, so work resumes where it stopped. A batch that fails is tried again with fewer stories, and after three tries they are skipped.
 - A point is dropped when it cites no story from its batch, or a figure that is clearly not in them (`invented` in `app/summary.py`). Dates, years, small numbers and numbers written as words are not checked.
 - `groq_calls` counts tokens and requests over the past 24 hours. On Sunday and Monday the daily summary leaves `GROQ_WEEKLY_TOKENS` for the weekly report, until that report is made.
+- Stories from earlier days are only read while `GROQ_NEXT_DAY_TOKENS` (80,000) stay free. The allowance looks back 24 hours, so on 24 December 2026 an evening backlog left nothing for the next morning.
 - The weekly report is made from the daily points; a day without any gives its 12 strongest stories. A connection needs stories from more than one development, a named fact and a label.
 
 ### How duplicates are found

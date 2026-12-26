@@ -294,13 +294,14 @@ def step():
     left = unread(p)
     batch, text = choose(left) if left else ([], "")
     open_days = {s["day"] for s in left}
+    held = bool(batch) and saved_for_next_day(batch[0][0]["day"], text)
     for d in db.q("""SELECT *, updated_at < now() - make_interval(mins => %s) AS settled FROM summaries
                      WHERE day BETWEEN %s AND %s ORDER BY day DESC""", (REWRITE_MINUTES, p["first"], p["today"])):
         points, used = visible(d["points"]), set(d["brief_points"])
         now = {x["n"] for x in points}
         if d["day"] in open_days:
             # The allowance may run out before the day is finished: then a first brief is written from what was read
-            due = now and not used and d["day"] == batch[0][0]["day"] and nearly_out(text)
+            due = now and not used and d["day"] == batch[0][0]["day"] and (held or nearly_out(text))
         else:
             due = now and (now - used or (used - now and d["settled"]) or (not d["brief"] and d["brief_tries"] < BRIEF_TRIES) or d["brief_style"] < 2)
         if due:
@@ -308,16 +309,29 @@ def step():
             return True
         if d["day"] not in open_days and d["state"] != "done":
             db.q("UPDATE summaries SET state = 'done' WHERE day = %s", (d["day"],))
+    if held:
+        db.q("UPDATE summaries SET state = 'waiting' WHERE day = %s", (batch[0][0]["day"],))
+        return False
     if batch:
         read(batch, text)
     return bool(batch)
 
 
+def cost(text):
+    """The most tokens a batch can use."""
+    return config.GROQ_TPM - space(SYSTEM, SCHEMA) + groq.tokens(text)
+
+
 def nearly_out(text):
     """Whether this batch would leave too little of the daily allowance for a brief."""
     tokens, requests = groq.room("daily")
-    fixed = config.GROQ_TPM - space(SYSTEM, SCHEMA)
-    return requests < 2 or tokens < fixed + groq.tokens(text) + config.GROQ_TPM // 2
+    return requests < 2 or tokens < cost(text) + config.GROQ_TPM // 2
+
+
+def saved_for_next_day(day, text):
+    """Whether this batch is from an earlier day and would use what is kept for the next daily summary. The allowance looks back
+    24 hours, so what a backlog uses in the evening is missing the next morning."""
+    return day < today() and groq.room("daily")[0] - cost(text) < config.GROQ_NEXT_DAY_TOKENS
 
 
 # ---- the Report page ----

@@ -46,6 +46,7 @@ GROQ_RPD = int(os.getenv("GROQ_RPD", "100"))             # requests per day
 GROQ_TPM = int(os.getenv("GROQ_TPM", "8000"))            # tokens per minute
 GROQ_TPD = int(os.getenv("GROQ_TPD", "200000"))          # tokens per day
 GROQ_WEEKLY_TOKENS = int(os.getenv("GROQ_WEEKLY_TOKENS", "40000"))  # kept free for the weekly report on Sundays and Mondays
+GROQ_NEXT_DAY_TOKENS = int(os.getenv("GROQ_NEXT_DAY_TOKENS", "80000"))  # stories from earlier days leave this much for the next daily summary
 GROQ_WEEKLY_REQUESTS = int(os.getenv("GROQ_WEEKLY_REQUESTS", "12"))
 
 # Offline translation of Chinese text. The model is put in place when the Docker image is built (models/get.py)

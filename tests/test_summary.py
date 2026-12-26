@@ -39,7 +39,7 @@ class Fake:
 @pytest.fixture()
 def fake(fresh, monkeypatch):  # noqa: F811
     monkeypatch.setattr(config, "GROQ_API_KEY", "gsk_test")
-    for name, value in {"GROQ_TPM": 8000, "GROQ_TPD": 200000, "GROQ_RPD": 100}.items():
+    for name, value in {"GROQ_TPM": 8000, "GROQ_TPD": 200000, "GROQ_RPD": 100, "GROQ_NEXT_DAY_TOKENS": 80000}.items():
         monkeypatch.setattr(config, name, value)
     monkeypatch.setattr(translate, "available", lambda: False)
     monkeypatch.setattr(groq, "reserved", lambda: (0, 0))
@@ -189,6 +189,22 @@ def test_a_first_brief_before_the_allowance_runs_out(fake, monkeypatch):
     assert summary.step() and len(fake.briefs) == 1 and len(fake.asked) == 1
     work()
     assert len(fake.briefs) == 2 and day()["brief"] == "Brief number 2."  # written again when everything was read
+
+
+def test_a_backlog_leaves_tokens_for_the_next_day(fake, monkeypatch):
+    old = [story(ago=1, strong=i) for i in range(14)]
+    assert summary.step()
+    first = fake.asked[0]
+    db.q("INSERT INTO groq_calls (purpose, tokens) VALUES ('daily', 119000)")  # 81,000 left: a batch of about 3,000 would go into the reserve of 80,000
+    work()
+    assert fake.asked == [first] and len(fake.briefs) == 1  # what was read still gets its brief
+    assert db.one("SELECT state FROM summaries WHERE day = %s", (summary.today() - dt.timedelta(days=1),))["state"] == "waiting"
+    new = story()
+    work()
+    assert fake.asked == [first, [new]] and day()["state"] == "done"  # today's stories may use the reserve
+    db.q("UPDATE groq_calls SET at = now() - interval '25 hours'")
+    work()
+    assert set(outcomes()) == {*old, new}
 
 
 def test_failed_batches_get_smaller_and_are_skipped_in_the_end(fake):
